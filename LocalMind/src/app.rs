@@ -39,8 +39,14 @@ impl LocalMindApp {
   let catalog=load_catalog(&app_root().join("catalog").join("models.json")).unwrap_or_default();
   let model_dir=data.join("models"); let _=std::fs::create_dir_all(&model_dir);
   let engine_tx=spawn_engine_worker();
-  let app=Self{page:Page::Chats,db,chats,selected:None,messages:vec![],catalog,input:String::new(),
-   new_title:"Новый чат".into(),show_new:false,hardware:None,hardware_rx:None,dark:true,language:"Русский".into(),
+
+  // Open on the PC tester and scan hardware in the background so the user
+  // immediately sees the compatibility results without blocking the UI.
+  let (hardware_tx, hardware_rx)=mpsc::channel();
+  std::thread::spawn(move||{let _=hardware_tx.send(inspect());});
+
+  let app=Self{page:Page::Tester,db,chats,selected:None,messages:vec![],catalog,input:String::new(),
+   new_title:"Новый чат".into(),show_new:false,hardware:None,hardware_rx:Some(hardware_rx),dark:true,language:"Русский".into(),
    model_dir,download_rx:None,download_status:"Нет активных загрузок".into(),download_done:0,
    download_total:None,notice:String::new(),pending_reply:None,engine_tx};
   app.apply_theme(&cc.egui_ctx); app
