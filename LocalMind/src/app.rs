@@ -98,7 +98,7 @@ impl eframe::App for LocalMindApp {
   });
 
   egui::CentralPanel::default().show(ctx,|ui|match self.page{
-   Page::Chats=>self.chat_page(ui),Page::Tester=>self.tester_page(ui),
+   Page::Chats=>self.chat_page(ui),Page::Tester=>self.tester_page(ui,ctx),
    Page::Catalog=>self.catalog_page(ui),Page::Settings=>self.settings_page(ui,ctx),
   });
 
@@ -153,7 +153,7 @@ impl LocalMindApp {
   ui.separator();ui.label(&self.download_status);
   if let Some(t)=self.download_total{if t>0{ui.add(egui::ProgressBar::new(self.download_done as f32/t as f32).show_percentage());}}
  }
- fn tester_page(&mut self,ui:&mut egui::Ui){
+ fn tester_page(&mut self,ui:&mut egui::Ui,ctx:&egui::Context){
   ui.heading("Тестер компьютера");
   ui.label("Оценка ресурсов и модели, которые могут подойти вашему ПК.");
   ui.add_space(8.0);
@@ -179,7 +179,8 @@ impl LocalMindApp {
        painter.line_segment([center+egui::vec2(a.cos(),a.sin())*radius,
          center+egui::vec2(b.cos(),b.sin())*radius],egui::Stroke::new(9.0,color));
      }
-     let angle=std::f32::consts::PI+score*std::f32::consts::PI;
+     let animated_score=ctx.animate_value_with_time(egui::Id::new("pc_gauge_needle"),score,1.1);
+     let angle=std::f32::consts::PI+animated_score*std::f32::consts::PI;
      painter.line_segment([center,center+egui::vec2(angle.cos(),angle.sin())*(radius-12.0)],
        egui::Stroke::new(3.0,ui.visuals().text_color()));
      painter.circle_filled(center,7.0,egui::Color32::from_rgb(235,185,75));
