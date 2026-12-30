@@ -518,10 +518,11 @@ impl LocalMindApp {
 
             ui.separator();
             ui.horizontal(|ui| {
+                let input_hint = self.tr("input_hint");
                 ui.add_sized(
                     [ui.available_width() - 90.0, 60.0],
                     egui::TextEdit::multiline(&mut self.input)
-                        .hint_text(self.tr("input_hint")),
+                        .hint_text(input_hint),
                 );
                 if ui.add_sized(
                     [80.0, 60.0],
