@@ -1,6 +1,6 @@
 use anyhow::{Context,Result};
 use serde_json::json;
-use std::{fs::{File,OpenOptions,read_to_string},path::Path,process::{Child,Command,Stdio},thread,time::Duration};
+use std::{fs::{OpenOptions,read_to_string},path::Path,process::{Child,Command,Stdio},thread,time::Duration};
 
 pub struct LocalEngine { child:Option<Child>, base:String }
 impl LocalEngine {
@@ -18,7 +18,7 @@ impl LocalEngine {
 
         self.child=Some(Command::new(exe).arg("-m").arg(model)
             .arg("--host").arg("127.0.0.1").arg("--port").arg("9931")
-            .arg("-c").arg("4096").arg("-ngl").arg("99")
+            .arg("-c").arg("2048").arg("-np").arg("1").arg("-ngl").arg("12")
             .stdin(Stdio::null()).stdout(Stdio::from(stdout)).stderr(Stdio::from(log))
             .spawn().context("Не удалось запустить llama-server")?);
 
