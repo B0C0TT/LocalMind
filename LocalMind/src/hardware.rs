@@ -16,8 +16,8 @@ pub struct HardwareReport {
 }
 
 pub fn inspect() -> HardwareReport {
-    let mut sys = System::new_all();
-    sys.refresh_all();
+    // new_all already refreshes the system snapshot; avoid a second full refresh.
+    let sys = System::new_all();
 
     let cpu_name = sys.cpus().first().map(|c| c.brand().trim().to_string())
         .filter(|s| !s.is_empty()).unwrap_or_else(|| "CPU не определён".into());
