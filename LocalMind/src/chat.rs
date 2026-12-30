@@ -331,7 +331,7 @@ impl LocalEngine {
         if !response.status().is_success() {
             let status = response.status();
             let details = response.text().unwrap_or_default();
-            anyhow::bail!("llama-server вернул HTTP {status}: {details}");
+            anyhow::bail!("llama-server returned HTTP {status}: {details}");
         }
 
         let value: serde_json::Value = response.json()
