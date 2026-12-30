@@ -1,8 +1,8 @@
 use crate::{catalog::{load_catalog,ModelFamily,ModelVariant},chat::LocalEngine,
- database::{Chat,Database,Message},hardware::{inspect,HardwareReport},
+ database::{Chat,Database,Message},hardware::{inspect,HardwareReport},chat::{spawn_engine_worker,EngineCommand},
  models::{download_model,DownloadEvent}};
 use eframe::egui;
-use std::{path::PathBuf,sync::mpsc::{self,Receiver}};
+use std::{path::PathBuf,sync::mpsc::{self,Receiver,Sender}};
 use uuid::Uuid;
 
 fn app_root() -> PathBuf {
@@ -27,7 +27,7 @@ pub struct LocalMindApp {
  show_new:bool, hardware:Option<HardwareReport>, hardware_rx:Option<Receiver<HardwareReport>>, dark:bool, language:String,
  model_dir:PathBuf, download_rx:Option<Receiver<DownloadEvent>>, download_status:String,
  download_done:u64, download_total:Option<u64>, notice:String,
- pending_reply:Option<(Receiver<String>,String)>,
+ pending_reply:Option<(Receiver<String>,String)>, engine_tx:Sender<EngineCommand>,
 }
 
 impl LocalMindApp {
@@ -38,10 +38,11 @@ impl LocalMindApp {
   let chats=db.as_ref().and_then(|d|d.chats().ok()).unwrap_or_default();
   let catalog=load_catalog(&app_root().join("catalog").join("models.json")).unwrap_or_default();
   let model_dir=data.join("models"); let _=std::fs::create_dir_all(&model_dir);
+  let engine_tx=spawn_engine_worker();
   let app=Self{page:Page::Chats,db,chats,selected:None,messages:vec![],catalog,input:String::new(),
    new_title:"Новый чат".into(),show_new:false,hardware:None,hardware_rx:None,dark:true,language:"Русский".into(),
    model_dir,download_rx:None,download_status:"Нет активных загрузок".into(),download_done:0,
-   download_total:None,notice:String::new(),pending_reply:None};
+   download_total:None,notice:String::new(),pending_reply:None,engine_tx};
   app.apply_theme(&cc.egui_ctx); app
  }
  fn apply_theme(&self,ctx:&egui::Context){ctx.set_visuals(if self.dark{egui::Visuals::dark()}else{egui::Visuals::light()});}
@@ -53,6 +54,7 @@ impl LocalMindApp {
   if let Some(db)=&self.db{if db.create_chat(&id,title,&model).is_ok(){self.refresh_chats();self.select(id);}}
  }
  fn send(&mut self){
+  if self.pending_reply.is_some(){return;}
   let prompt=self.input.trim().to_string();if prompt.is_empty(){return;}
   let Some(id)=self.selected.clone() else{return;};
   let Some(chat)=self.chats.iter().find(|c|c.id==id).cloned() else{return;};
@@ -62,9 +64,9 @@ impl LocalMindApp {
   if let Some(db)=&self.db{let _=db.add_message(&id,"user",&prompt);}
   self.messages.push(Message{role:"user".into(),content:prompt.clone()});self.input.clear();
   let(tx,rx)=mpsc::channel();let runtime=app_root().join("runtime");
-  std::thread::spawn(move||{let mut engine=LocalEngine::new();
-   let answer=engine.start(&runtime,&model_path).and_then(|_|engine.ask(&prompt))
-    .unwrap_or_else(|e|format!("Ошибка: {e}"));let _=tx.send(answer);});
+  if self.engine_tx.send(EngineCommand::Ask{runtime,model:model_path,prompt,reply:tx}).is_err(){
+   self.notice="Фоновый движок завершился. Перезапустите LocalMind.".into();return;
+  }
   self.pending_reply=Some((rx,id));self.notice="Запрос отправлен локальной модели…".into();
  }
 }
@@ -81,7 +83,8 @@ impl eframe::App for LocalMindApp {
    }
   }
   if let Some((id,answer))=finished{if let Some(db)=&self.db{let _=db.add_message(&id,"assistant",&answer);}
-   self.messages.push(Message{role:"assistant".into(),content:answer});self.pending_reply=None;self.notice.clear();}
+   if self.selected.as_deref()==Some(&id){self.messages.push(Message{role:"assistant".into(),content:answer});}
+   self.pending_reply=None;self.notice.clear();}
   else if reply_disconnected {self.pending_reply=None;self.notice="Локальный движок завершился без ответа.".into();}
 
   let mut hardware_finished=None;
