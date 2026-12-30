@@ -34,6 +34,10 @@ jobs:
       - name: Build release
         run: cargo build --release --manifest-path LocalMind/Cargo.toml --target x86_64-pc-windows-msvc
 
+      - name: Prepare llama.cpp runtime
+        shell: pwsh
+        run: ./LocalMind/scripts/prepare-runtime.ps1
+
       - name: Prepare package
         shell: pwsh
         run: |
