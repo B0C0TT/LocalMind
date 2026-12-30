@@ -2,7 +2,7 @@ use crate::catalog::ModelVariant;
 use sha2::{Digest, Sha256};
 use std::{
     fs::File,
-    io::{Cursor, Read, Write},
+    io::{Read, Write},
     path::PathBuf,
     sync::mpsc::Sender,
 };
@@ -170,6 +170,7 @@ pub fn download_model(model: ModelVariant, folder: PathBuf, tx: Sender<DownloadE
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
 
     #[test]
     fn sha256_reader_matches_known_digest() {
