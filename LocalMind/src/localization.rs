@@ -150,7 +150,8 @@ impl Language {
             (Self::English, "engine_no_answer") => "The local engine stopped without returning a response.",
             (Self::Russian, "hardware_check_failed") => "Не удалось проверить оборудование.",
             (Self::English, "hardware_check_failed") => "Hardware inspection failed.",
-            _ => key,
+            (Self::Russian, _) => "Перевод не найден",
+            (Self::English, _) => "Missing translation",
         }
     }
 }
