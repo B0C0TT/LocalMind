@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $runtimeRoot = Join-Path $projectRoot "runtime"
-$version = "b13815"
+$version = "b13802"
 $marker = Join-Path $runtimeRoot ".runtime-version"
 
 $cpuServer = Join-Path $runtimeRoot "cpu\llama-server.exe"
@@ -50,8 +50,10 @@ function Move-RequiredFileToRoot([string]$Folder, [string]$FileName) {
     }
 }
 
-$cpuArchive = Download-VerifiedArchive "https://github.com/ggml-org/llama.cpp/releases/download/$version/llama-$version-bin-win-cpu-x64.zip" "llama-$version-bin-win-cpu-x64.zip" "2c92dcb51639d40a952dacadcb2b14f92a65e2521663626fe9dc83024a391f71"
-$cudaArchive = Download-VerifiedArchive "https://github.com/ggml-org/llama.cpp/releases/download/$version/llama-$version-bin-win-cuda-12.4-x64.zip" "llama-$version-bin-win-cuda-12.4-x64.zip" "3a9d6a7140aeea0ce1cce81fcfb1d05450fc18e7dc3de36cd1b6dee08ed34b39"
+# These three assets are pinned to the same llama.cpp release. Their SHA-256
+# values are published in the release attestation and checked before extraction.
+$cpuArchive = Download-VerifiedArchive "https://github.com/ggml-org/llama.cpp/releases/download/$version/llama-$version-bin-win-cpu-x64.zip" "llama-$version-bin-win-cpu-x64.zip" "55e3a2d2c357e6b5d44a55c1490e60f8792fc4b31145e370f10ee487d3410a41"
+$cudaArchive = Download-VerifiedArchive "https://github.com/ggml-org/llama.cpp/releases/download/$version/llama-$version-bin-win-cuda-12.4-x64.zip" "llama-$version-bin-win-cuda-12.4-x64.zip" "8972758d9b49df5b62c5a5b9be62ae65b1132608c8da71d2d1ded0125485721f"
 $cudartArchive = Download-VerifiedArchive "https://github.com/ggml-org/llama.cpp/releases/download/$version/cudart-llama-bin-win-cuda-12.4-x64.zip" "cudart-llama-bin-win-cuda-12.4-x64.zip" "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6"
 
 $cpuFolder = Join-Path $runtimeRoot "cpu"
