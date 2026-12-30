@@ -290,7 +290,7 @@ impl LocalEngine {
                 }
             }
 
-            if let Ok(response) = self.client.get(format!("{}/health", self.base)).send() {
+            if let Ok(response) = self.client.get(format!("{}/health", self.base)).timeout(Duration::from_secs(3)).send() {
                 if response.status().is_success() {
                     return Ok(());
                 }
