@@ -38,7 +38,7 @@ impl LocalMindApp {
   let chats=db.as_ref().and_then(|d|d.chats().ok()).unwrap_or_default();
   let catalog=load_catalog(&app_root().join("catalog").join("models.json")).unwrap_or_default();
   let model_dir=data.join("models"); let _=std::fs::create_dir_all(&model_dir);
-  let app=Self{page:Page::Chats,db,chats,selected:None,messages:vec![],catalog,input:String::new(),
+  let app=Self{page:Page::Tester,db,chats,selected:None,messages:vec![],catalog,input:String::new(),
    new_title:"Новый чат".into(),show_new:false,hardware:None,dark:true,language:"Русский".into(),
    model_dir,download_rx:None,download_status:"Нет активных загрузок".into(),download_done:0,
    download_total:None,notice:String::new(),pending_reply:None};
@@ -82,8 +82,8 @@ impl eframe::App for LocalMindApp {
 
   egui::SidePanel::left("sidebar").exact_width(220.0).show(ctx,|ui|{
    ui.add_space(12.0);ui.heading("LocalMind");ui.add_space(16.0);
+   if ui.selectable_label(self.page==Page::Tester,"⌂  Главная").clicked(){self.page=Page::Chats;}
    if ui.selectable_label(self.page==Page::Chats,"💬  Чаты").clicked(){self.page=Page::Chats;}
-   if ui.selectable_label(self.page==Page::Tester,"⚙  Тестер ПК").clicked(){self.page=Page::Tester;}
    if ui.selectable_label(self.page==Page::Catalog,"＋  Каталог моделей").clicked(){self.page=Page::Catalog;}
    if ui.selectable_label(self.page==Page::Settings,"⚙  Настройки").clicked(){self.page=Page::Settings;}
    ui.separator();ui.label("История чатов");
@@ -113,7 +113,9 @@ impl eframe::App for LocalMindApp {
   });if !open{self.show_new=false;}}
 
   if !self.notice.is_empty(){egui::TopBottomPanel::bottom("notice").show(ctx,|ui|{ui.label(&self.notice);});}
-  ctx.request_repaint_after(std::time::Duration::from_millis(120));
+  let active_animation=self.page==Page::Tester && self.hardware.is_some();
+  let busy=self.pending_reply.is_some() || self.download_rx.is_some();
+  if active_animation || busy { ctx.request_repaint_after(std::time::Duration::from_millis(if active_animation {33}else{250})); }
  }
 }
 
@@ -152,17 +154,75 @@ impl LocalMindApp {
   if let Some(t)=self.download_total{if t>0{ui.add(egui::ProgressBar::new(self.download_done as f32/t as f32).show_percentage());}}
  }
  fn tester_page(&mut self,ui:&mut egui::Ui){
-  ui.heading("Тестер ПК");ui.label("Базовое определение CPU, RAM и свободного места. Детальная GPU-диагностика — следующий этап.");
-  if ui.button("Померить ПК").clicked(){self.hardware=Some(inspect());}
-  if let Some(h)=&self.hardware{ui.group(|ui|{
-   ui.label(format!("Процессор: {}",h.cpu_name));ui.label(format!("Логических потоков: {}",h.logical_cores));
-   ui.label(format!("ОЗУ: {:.1} GB",h.total_ram_gb));ui.label(format!("Свободно на дисках: {:.1} GB",h.free_disk_gb));
-   ui.label(&h.gpu_note);
-  });ui.separator();ui.heading("Предварительная совместимость");
-   for m in self.catalog.iter().flat_map(|f|f.variants.iter()){
-    let ok=h.total_ram_gb>=m.min_ram_gb&&h.free_disk_gb>=m.size_gb;
-    ui.label(format!("{} — {}",m.display_name,if ok{"можно рассмотреть"}else{"недостаточно RAM или места"}));
-   }}
+  ui.heading("Тестер компьютера");
+  ui.label("Оценка ресурсов и модели, которые могут подойти вашему ПК.");
+  ui.add_space(8.0);
+  if ui.button("⟳  Проверить компьютер").clicked(){self.hardware=Some(inspect());}
+  if let Some(h)=&self.hardware {
+   let ram_score=(h.total_ram_gb/32.0).clamp(0.0,1.0);
+   let cpu_score=(h.logical_cores as f32/16.0).clamp(0.0,1.0);
+   let gpu_score=h.total_vram_gb.map(|v|(v/16.0).clamp(0.0,1.0)).unwrap_or(0.35);
+   let score=(ram_score*0.35+cpu_score*0.20+gpu_score*0.45).clamp(0.0,1.0);
+   ui.columns(2,|cols|{
+    cols[0].group(|ui|{
+     ui.heading("Возможности ПК");
+     let (rect,_)=ui.allocate_exact_size(egui::vec2(ui.available_width().min(330.0),190.0),egui::Sense::hover());
+     let painter=ui.painter_at(rect);
+     let center=egui::pos2(rect.center().x,rect.bottom()-18.0);
+     let radius=rect.width().min(300.0)*0.43;
+     for i in 0..48 { let a=std::f32::consts::PI+(i as f32/48.0)*std::f32::consts::PI;
+       let b=std::f32::consts::PI+((i+1) as f32/48.0)*std::f32::consts::PI;
+       let t=i as f32/48.0;
+       let color=if t<0.45 {egui::Color32::from_rgb(220,75,70)}
+         else if t<0.72 {egui::Color32::from_rgb(230,170,65)}
+         else {egui::Color32::from_rgb(75,190,125)};
+       painter.line_segment([center+egui::vec2(a.cos(),a.sin())*radius,
+         center+egui::vec2(b.cos(),b.sin())*radius],egui::Stroke::new(9.0,color));
+     }
+     let angle=std::f32::consts::PI+score*std::f32::consts::PI;
+     painter.line_segment([center,center+egui::vec2(angle.cos(),angle.sin())*(radius-12.0)],
+       egui::Stroke::new(3.0,ui.visuals().text_color()));
+     painter.circle_filled(center,7.0,egui::Color32::from_rgb(235,185,75));
+     ui.vertical_centered(|ui|{
+      ui.heading(format!("{:.0} / 100",score*100.0));
+      ui.label(if score<0.4 {"Начальный уровень"} else if score<0.72 {"Средний уровень"} else {"Высокий уровень"});
+     });
+     ui.separator();
+     ui.label(format!("Процессор: {}",h.cpu_name));
+     ui.label(format!("Потоки: {}",h.logical_cores));
+     ui.label(format!("ОЗУ: {:.1} GB",h.total_ram_gb));
+     ui.label(format!("Свободно на дисках: {:.1} GB",h.free_disk_gb));
+     ui.label(&h.gpu_note);
+    });
+    cols[1].group(|ui|{
+     ui.heading("Рекомендуемые модели");
+     ui.label("Подбор по памяти и объёму файла модели.");
+     for m in self.catalog.iter().flat_map(|f|f.variants.iter()) {
+      let ram_ok=h.total_ram_gb>=m.min_ram_gb;
+      let disk_ok=h.free_disk_gb>=m.size_gb;
+      let vram_ok=h.total_vram_gb.map(|v|v>=m.min_vram_gb);
+      let (status,color)=if !ram_ok||!disk_ok {("Не хватает ресурсов",egui::Color32::LIGHT_RED)}
+       else if vram_ok==Some(false) {("Мало видеопамяти",egui::Color32::LIGHT_RED)}
+       else if vram_ok.is_none() {("Проверьте требования к VRAM",egui::Color32::YELLOW)}
+       else {("Подходит по базовым требованиям",egui::Color32::LIGHT_GREEN)};
+      ui.group(|ui|{
+       ui.strong(&m.display_name);
+       ui.label(format!("{} • {:.1} GB",m.quantization,m.size_gb));
+       ui.colored_label(color,status);
+       if self.model_dir.join(&m.filename).exists(){ui.label("Уже установлена");}
+       else if ui.button(format!("Скачать##{}",m.id)).clicked(){
+        let(tx,rx)=mpsc::channel();download_model(m.clone(),self.model_dir.clone(),tx);
+        self.download_rx=Some(rx);self.download_status="Подготовка…".into();
+       }
+      });
+     }
+    });
+   });
+   ui.small("Индекс — приблизительная оценка, а не benchmark. Проверка NVIDIA VRAM использует nvidia-smi; другие GPU пока могут определяться не полностью.");
+  } else {
+   ui.add_space(24.0);
+   ui.label("Нажмите «Проверить компьютер», чтобы увидеть характеристики и рекомендации.");
+  }
  }
  fn settings_page(&mut self,ui:&mut egui::Ui,ctx:&egui::Context){
   ui.heading("Настройки");let old=self.dark;ui.checkbox(&mut self.dark,"Тёмная тема");
