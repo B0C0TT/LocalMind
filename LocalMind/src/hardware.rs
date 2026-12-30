@@ -1,5 +1,5 @@
 use serde::Serialize;
-use sysinfo::{Disks, System};
+use sysinfo::{CpuRefreshKind, Disks, System};
 use std::process::Command;
 
 #[derive(Clone, Debug, Serialize)]
@@ -16,8 +16,11 @@ pub struct HardwareReport {
 }
 
 pub fn inspect() -> HardwareReport {
-    // new_all already refreshes the system snapshot; avoid a second full refresh.
-    let sys = System::new_all();
+    // CPU identity and RAM are enough here; enumerating every process at
+    // startup wastes time and CPU on the low-end PCs this app targets.
+    let mut sys = System::new();
+    sys.refresh_cpu_list(CpuRefreshKind::nothing());
+    sys.refresh_memory();
 
     let cpu_name = sys.cpus().first().map(|c| c.brand().trim().to_string())
         .filter(|s| !s.is_empty()).unwrap_or_else(|| "CPU не определён".into());
