@@ -64,6 +64,8 @@ pub fn validate_catalog(families: &[ModelFamily]) -> anyhow::Result<()> {
             );
             anyhow::ensure!(
                 !model.filename.trim().is_empty()
+                    && !model.filename.contains('/')
+                    && !model.filename.contains('\\')
                     && PathBuf::from(&model.filename).file_name().and_then(|name| name.to_str())
                         == Some(model.filename.as_str())
                     && model.filename.to_ascii_lowercase().ends_with(".gguf")
