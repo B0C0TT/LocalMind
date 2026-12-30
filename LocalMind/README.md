@@ -18,7 +18,7 @@ LocalMind is a Windows 10/11 desktop application for running GGUF language model
 
 ## Model catalogue
 
-The bundled catalogue currently contains 12 verified GGUF variants across six families:
+The bundled catalogue currently contains 15 verified GGUF variants across eight families:
 
 - Qwen3: 0.6B, 1.7B, 4B, and 8B.
 - Llama 3.2 Instruct: 1B and 3B.
@@ -26,6 +26,8 @@ The bundled catalogue currently contains 12 verified GGUF variants across six fa
 - Microsoft Phi-4 Mini Instruct.
 - DeepSeek R1 Distill Qwen: 1.5B and 7B.
 - SmolLM2 Instruct: 1.7B.
+- Qwen2.5 Coder Instruct: 1.5B and 3B.
+- Mistral 7B Instruct v0.3.
 
 The catalogue stores direct file URLs, repository links, approximate download sizes, memory guidance, license labels, English and Russian descriptions, and SHA-256 checksums. Model downloads are checked against the checksum before the file is made available to chats. Model licenses differ; review the terms shown in the catalogue before using a model.
 
