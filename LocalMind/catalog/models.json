@@ -256,5 +256,74 @@
         "sha256": "77665ea4815999596525c636fbeb56ba8b080b46ae85efef4f0d986a139834d7"
       }
     ]
+  },
+  {
+    "id": "qwen25_coder",
+    "publisher": "Alibaba / Qwen",
+    "family": "Qwen2.5 Coder Instruct",
+    "description": "Специализированное семейство для программирования, объяснения кода и работы с техническими текстами.",
+    "description_en": "A coding-focused family for programming, code explanations, and technical writing.",
+    "variants": [
+      {
+        "id": "qwen25-coder-1.5b-q4km",
+        "display_name": "Qwen2.5 Coder 1.5B Instruct",
+        "filename": "Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 0.99,
+        "min_ram_gb": 6,
+        "min_vram_gb": 2,
+        "context": 4096,
+        "license": "Apache-2.0",
+        "official_repository": "https://huggingface.co/bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF",
+        "notes": "Специализация на программировании при относительно небольшом размере. Полезна для объяснения и генерации простого кода.",
+        "notes_en": "A coding-specialized model in a relatively small package. Useful for explaining code and generating simpler programs.",
+        "sha256": "f530705d447660a4336c329981af164b471b60b974b1d808d57e8ec9fe23b239"
+      },
+      {
+        "id": "qwen25-coder-3b-q4km",
+        "display_name": "Qwen2.5 Coder 3B Instruct",
+        "filename": "Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/Qwen2.5-Coder-3B-Instruct-GGUF/resolve/main/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 1.93,
+        "min_ram_gb": 8,
+        "min_vram_gb": 3,
+        "context": 4096,
+        "license": "Apache-2.0",
+        "official_repository": "https://huggingface.co/bartowski/Qwen2.5-Coder-3B-Instruct-GGUF",
+        "notes": "Более мощный вариант для программирования и анализа небольших фрагментов кода; требует больше памяти.",
+        "notes_en": "A stronger option for coding and analyzing smaller codebases; it needs more memory.",
+        "sha256": "3da3afe6cf5c674ac195803ea0dd6fee7e1c228c2105c1ce8c66890d1d4ab460"
+      }
+    ]
+  },
+  {
+    "id": "mistral",
+    "publisher": "Mistral AI",
+    "family": "Mistral 7B Instruct v0.3",
+    "description": "Универсальная модель среднего размера для диалогов, текстов и следования инструкциям.",
+    "description_en": "A general-purpose mid-sized model for chat, writing, and instruction following.",
+    "variants": [
+      {
+        "id": "mistral-7b-v03-q4km",
+        "display_name": "Mistral 7B Instruct v0.3",
+        "filename": "Mistral-7B-Instruct-v0.3-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF/resolve/main/Mistral-7B-Instruct-v0.3-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 4.37,
+        "min_ram_gb": 16,
+        "min_vram_gb": 6,
+        "context": 4096,
+        "license": "Apache-2.0",
+        "official_repository": "https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF",
+        "notes": "Более крупная универсальная модель. Для комфортной работы желательно 16 GB ОЗУ; на 4 GB VRAM потребуется CPU offload.",
+        "notes_en": "A larger general-purpose model. 16 GB RAM is recommended; systems with 4 GB VRAM will need CPU offloading.",
+        "sha256": "1270d22c0fbb3d092fb725d4d96c457b7b687a5f5a715abe1e818da303e562b6"
+      }
+    ]
   }
 ]
