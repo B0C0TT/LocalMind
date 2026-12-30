@@ -3,8 +3,53 @@
     "id": "qwen3",
     "publisher": "Alibaba / Qwen",
     "family": "Qwen3",
-    "description": "Официальная GGUF-модель для диалога, рассуждений и программирования.",
+    "description": "Семейство GGUF-моделей разных размеров. Малые варианты предназначены для компьютеров с ограниченными ресурсами.",
     "variants": [
+      {
+        "id": "qwen3-0.6b-q4",
+        "display_name": "Qwen3 0.6B",
+        "filename": "Qwen3-0.6B-Q4_0.gguf",
+        "url": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_0.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_0",
+        "size_gb": 0.43,
+        "min_ram_gb": 4,
+        "min_vram_gb": 1,
+        "context": 4096,
+        "license": "Apache-2.0",
+        "official_repository": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF",
+        "notes": "Самый лёгкий вариант каталога. Подходит для слабых ПК и простых повседневных задач."
+      },
+      {
+        "id": "qwen3-1.7b-q4km",
+        "display_name": "Qwen3 1.7B",
+        "filename": "Qwen3-1.7B-Q4_K_M.gguf",
+        "url": "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 1.28,
+        "min_ram_gb": 6,
+        "min_vram_gb": 2,
+        "context": 4096,
+        "license": "Apache-2.0",
+        "official_repository": "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF",
+        "notes": "Лёгкая модель для базового общения, небольших текстов и несложного кода."
+      },
+      {
+        "id": "qwen3-4b-q4km",
+        "display_name": "Qwen3 4B",
+        "filename": "Qwen3-4B-Q4_K_M.gguf",
+        "url": "https://huggingface.co/ggml-org/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 2.5,
+        "min_ram_gb": 8,
+        "min_vram_gb": 3.5,
+        "context": 4096,
+        "license": "Apache-2.0",
+        "official_repository": "https://huggingface.co/ggml-org/Qwen3-4B-GGUF",
+        "notes": "Сбалансированный вариант. На видеокартах с 4 GB VRAM часть слоёв может выполняться на процессоре."
+      },
       {
         "id": "qwen3-8b-q4km",
         "display_name": "Qwen3 8B",
@@ -13,12 +58,12 @@
         "format": "GGUF",
         "quantization": "Q4_K_M",
         "size_gb": 5.03,
-        "min_ram_gb": 8,
+        "min_ram_gb": 12,
         "min_vram_gb": 6,
-        "context": 32768,
+        "context": 4096,
         "license": "Apache-2.0",
         "official_repository": "https://huggingface.co/Qwen/Qwen3-8B-GGUF",
-        "notes": "Размер указан ориентировочно по карточке официального репозитория."
+        "notes": "Более требовательный вариант. При нехватке VRAM llama.cpp автоматически перенесёт часть вычислений на CPU."
       }
     ]
   }
