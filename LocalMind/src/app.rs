@@ -24,7 +24,7 @@ fn app_root() -> PathBuf {
 pub struct LocalMindApp {
  page:Page, db:Option<Database>, chats:Vec<Chat>, selected:Option<String>,
  messages:Vec<Message>, catalog:Vec<ModelFamily>, input:String, new_title:String,
- show_new:bool, hardware:Option<HardwareReport>, dark:bool, language:String,
+ show_new:bool, hardware:Option<HardwareReport>, hardware_rx:Option<Receiver<HardwareReport>>, dark:bool, language:String,
  model_dir:PathBuf, download_rx:Option<Receiver<DownloadEvent>>, download_status:String,
  download_done:u64, download_total:Option<u64>, notice:String,
  pending_reply:Option<(Receiver<String>,String)>,
@@ -39,7 +39,7 @@ impl LocalMindApp {
   let catalog=load_catalog(&app_root().join("catalog").join("models.json")).unwrap_or_default();
   let model_dir=data.join("models"); let _=std::fs::create_dir_all(&model_dir);
   let app=Self{page:Page::Chats,db,chats,selected:None,messages:vec![],catalog,input:String::new(),
-   new_title:"Новый чат".into(),show_new:false,hardware:None,dark:true,language:"Русский".into(),
+   new_title:"Новый чат".into(),show_new:false,hardware:None,hardware_rx:None,dark:true,language:"Русский".into(),
    model_dir,download_rx:None,download_status:"Нет активных загрузок".into(),download_done:0,
    download_total:None,notice:String::new(),pending_reply:None};
   app.apply_theme(&cc.egui_ctx); app
@@ -72,9 +72,29 @@ impl LocalMindApp {
 impl eframe::App for LocalMindApp {
  fn update(&mut self,ctx:&egui::Context,_:&mut eframe::Frame){
   let mut finished=None;
-  if let Some((rx,id))=&self.pending_reply{if let Ok(answer)=rx.try_recv(){finished=Some((id.clone(),answer));}}
+  let mut reply_disconnected=false;
+  if let Some((rx,id))=&self.pending_reply{
+   match rx.try_recv(){
+    Ok(answer)=>finished=Some((id.clone(),answer)),
+    Err(std::sync::mpsc::TryRecvError::Disconnected)=>reply_disconnected=true,
+    Err(std::sync::mpsc::TryRecvError::Empty)=>{},
+   }
+  }
   if let Some((id,answer))=finished{if let Some(db)=&self.db{let _=db.add_message(&id,"assistant",&answer);}
    self.messages.push(Message{role:"assistant".into(),content:answer});self.pending_reply=None;self.notice.clear();}
+  else if reply_disconnected {self.pending_reply=None;self.notice="Локальный движок завершился без ответа.".into();}
+
+  let mut hardware_finished=None;
+  let mut hardware_disconnected=false;
+  if let Some(rx)=&self.hardware_rx {
+   match rx.try_recv(){
+    Ok(report)=>hardware_finished=Some(report),
+    Err(std::sync::mpsc::TryRecvError::Disconnected)=>hardware_disconnected=true,
+    Err(std::sync::mpsc::TryRecvError::Empty)=>{},
+   }
+  }
+  if let Some(report)=hardware_finished {self.hardware=Some(report);self.hardware_rx=None;}
+  else if hardware_disconnected {self.hardware_rx=None;self.notice="Не удалось проверить оборудование.".into();}
   let mut clear_download=false;
   if let Some(rx)=&self.download_rx {
    loop { match rx.try_recv() {
@@ -121,7 +141,7 @@ impl eframe::App for LocalMindApp {
 
   if !self.notice.is_empty(){egui::TopBottomPanel::bottom("notice").show(ctx,|ui|{ui.label(&self.notice);});}
   // Idle UI does not need polling: wake only while a model download or reply is active.
-  if self.pending_reply.is_some() || self.download_rx.is_some() {
+  if self.pending_reply.is_some() || self.download_rx.is_some() || self.hardware_rx.is_some() {
    ctx.request_repaint_after(std::time::Duration::from_millis(if self.pending_reply.is_some(){100}else{200}));
   }
  }
@@ -163,7 +183,12 @@ impl LocalMindApp {
  }
  fn tester_page(&mut self,ui:&mut egui::Ui){
   ui.heading("Тестер ПК");ui.label("Характеристики компьютера и предварительная совместимость с моделями.");
-  if ui.button("Померить ПК").clicked(){self.hardware=Some(inspect());}
+  if ui.add_enabled(self.hardware_rx.is_none(),egui::Button::new("Померить ПК")).clicked(){
+   let(tx,rx)=mpsc::channel();
+   std::thread::spawn(move||{let _=tx.send(inspect());});
+   self.hardware_rx=Some(rx);
+  }
+  if self.hardware_rx.is_some(){ui.label("Проверка оборудования…");}
   if let Some(h)=&self.hardware{ui.group(|ui|{
    ui.label(format!("Процессор: {}",h.cpu_name));ui.label(format!("Логических потоков: {}",h.logical_cores));
    ui.label(format!("ОЗУ: {:.1} GB (доступно {:.1} GB)",h.total_ram_gb,h.available_ram_gb));
@@ -173,9 +198,11 @@ impl LocalMindApp {
    for m in self.catalog.iter().flat_map(|f|f.variants.iter()){
     let ram_ok=h.total_ram_gb>=m.min_ram_gb;
     let disk_ok=h.free_disk_gb>=m.size_gb*1.1;
-    let vram_low=h.total_vram_gb.map(|v|v<m.min_vram_gb).unwrap_or(true);
+    let available_vram=h.free_vram_gb.or(h.total_vram_gb);
+    let vram_low=available_vram.map(|v|v<m.min_vram_gb).unwrap_or(false);
     let status=if !ram_ok||!disk_ok {"не хватает ОЗУ или места"}
-     else if vram_low {"можно запустить с частичной/CPU-выгрузкой, будет медленнее"}
+     else if h.total_vram_gb.is_none() {"CPU-режим; скорость зависит от процессора"}
+     else if vram_low {"частичная выгрузка на CPU; будет медленнее"}
      else {"подходит по базовым требованиям"};
     ui.label(format!("{} — {}",m.display_name,status));
    }}
