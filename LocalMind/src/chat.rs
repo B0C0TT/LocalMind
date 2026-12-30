@@ -1,61 +1,203 @@
-use anyhow::{Context,Result};
+use anyhow::{Context, Result};
 use serde_json::json;
-use std::{fs::{OpenOptions,read_to_string},path::Path,process::{Child,Command,Stdio},thread,time::Duration};
+use std::{
+    fs::{read_to_string, OpenOptions},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    thread,
+    time::Duration,
+};
+use sysinfo::System;
 
-pub struct LocalEngine { child:Option<Child>, base:String }
+pub struct LocalEngine {
+    child: Option<Child>,
+    base: String,
+}
+
 impl LocalEngine {
-    pub fn new()->Self {Self{child:None,base:"http://127.0.0.1:9931".into()}}
-    pub fn start(&mut self,runtime:&Path,model:&Path)->Result<()> {
+    pub fn new() -> Self {
+        Self { child: None, base: "http://127.0.0.1:9931".into() }
+    }
+
+    pub fn start(&mut self, runtime: &Path, model: &Path) -> Result<()> {
         self.stop();
-        let exe=runtime.join("llama-server.exe");
-        if !exe.exists(){anyhow::bail!("Не найден runtime/llama-server.exe");}
 
-        // Keep llama.cpp output so startup and model-loading errors can be diagnosed.
-        let log_path=runtime.join("llama-server.log");
-        let log=OpenOptions::new().create(true).truncate(true).write(true).open(&log_path)
-            .with_context(|| format!("Не удалось создать лог {}",log_path.display()))?;
-        let stdout=log.try_clone().context("Не удалось открыть лог для stdout")?;
+        let has_nvidia = Command::new("nvidia-smi")
+            .arg("-L")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
 
-        self.child=Some(Command::new(exe).arg("-m").arg(model)
-            .arg("--host").arg("127.0.0.1").arg("--port").arg("9931")
-            .arg("-c").arg("2048").arg("-np").arg("1").arg("-ngl").arg("12")
-            .stdin(Stdio::null()).stdout(Stdio::from(stdout)).stderr(Stdio::from(log))
-            .spawn().context("Не удалось запустить llama-server")?);
+        // Prefer CUDA on NVIDIA systems. If its driver/backend cannot start,
+        // automatically retry with the bundled CPU build.
+        let mut candidates: Vec<(PathBuf, bool)> = Vec::new();
+        if has_nvidia {
+            candidates.push((runtime.join("cuda").join("llama-server.exe"), true));
+        }
+        candidates.push((runtime.join("cpu").join("llama-server.exe"), false));
 
-        // /health may return HTTP 503 while the model is still loading.
-        // Do not treat any HTTP response as readiness: require a successful status.
-        for _ in 0..120 {
-            if let Some(child)=self.child.as_mut() {
-                if let Some(status)=child.try_wait().context("Не удалось проверить llama-server")? {
-                    let log_text=read_to_string(&log_path).unwrap_or_default();
-                    anyhow::bail!("llama-server завершился при запуске ({status}). Лог: {}\n{}",
-                        log_path.display(),log_text);
+        // Compatibility with older packages that stored the server at runtime root.
+        candidates.push((runtime.join("llama-server.exe"), has_nvidia));
+
+        let mut errors = Vec::new();
+        for (exe, use_cuda) in candidates {
+            if !exe.exists() {
+                continue;
+            }
+            self.stop();
+            match self.start_candidate(&exe, model, use_cuda) {
+                Ok(()) => return Ok(()),
+                Err(error) => {
+                    errors.push(format!("{}: {error:#}", exe.display()));
                 }
             }
-            if let Ok(response)=reqwest::blocking::get(format!("{}/health",self.base)) {
-                if response.status().is_success(){return Ok(());}
+        }
+
+        if errors.is_empty() {
+            anyhow::bail!(
+                "Не найден llama-server.exe. Ожидаются runtime\\cpu\\llama-server.exe и runtime\\cuda\\llama-server.exe."
+            );
+        }
+        anyhow::bail!("Не удалось запустить локальный движок. Попытки:\n{}", errors.join("\n\n"))
+    }
+
+    fn start_candidate(&mut self, exe: &Path, model: &Path, use_cuda: bool) -> Result<()> {
+        let runtime_dir = exe.parent().unwrap_or_else(|| Path::new("."));
+        let log_path = runtime_dir.join("llama-server.log");
+        let log = OpenOptions::new().create(true).truncate(true).write(true).open(&log_path)
+            .with_context(|| format!("Не удалось создать лог {}", log_path.display()))?;
+        let stdout = log.try_clone().context("Не удалось открыть лог для stdout")?;
+
+        let mut system = System::new();
+        system.refresh_memory();
+        let available_ram_gb = system.available_memory() as f32 / 1024.0_f32.powi(3);
+        let model_size_gb = model.metadata().map(|m| m.len() as f32 / 1e9).unwrap_or(0.0);
+
+        let threads = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4)
+            .clamp(1, 8);
+
+        let (batch, ubatch) = if available_ram_gb < 4.0 {
+            (128, 64)
+        } else if available_ram_gb < 8.0 {
+            (256, 128)
+        } else {
+            (512, 256)
+        };
+
+        let mut command = Command::new(exe);
+        command
+            .arg("-m").arg(model)
+            .arg("--host").arg("127.0.0.1")
+            .arg("--port").arg("9931")
+            .arg("-np").arg("1")
+            .arg("-t").arg(threads.to_string())
+            .arg("-tb").arg(threads.to_string())
+            .arg("-b").arg(batch.to_string())
+            .arg("-ub").arg(ubatch.to_string());
+
+        if use_cuda {
+            // Let llama.cpp calculate the safe GPU layer split and context size
+            // from actual free VRAM instead of forcing a fixed -ngl value.
+            command.arg("--fit").arg("on").arg("--fit-ctx").arg("1024");
+        } else {
+            // CPU-only systems need a conservative context based on currently
+            // available host RAM and the size of the selected GGUF file.
+            let context = if available_ram_gb < 3.0 {
+                512
+            } else if available_ram_gb < 5.0 || model_size_gb > available_ram_gb * 0.8 {
+                1024
+            } else if available_ram_gb < 8.0 {
+                2048
+            } else {
+                4096
+            };
+            command.arg("-c").arg(context.to_string());
+        }
+
+        self.child = Some(command
+            .stdin(Stdio::null())
+            .stdout(Stdio::from(stdout))
+            .stderr(Stdio::from(log))
+            .spawn()
+            .context("Не удалось запустить llama-server")?);
+
+        let client = reqwest::blocking::Client::builder()
+            .connect_timeout(Duration::from_secs(2))
+            .timeout(Duration::from_secs(3))
+            .build()
+            .context("Не удалось создать HTTP-клиент")?;
+
+        for _ in 0..120 {
+            if let Some(child) = self.child.as_mut() {
+                if let Some(status) = child.try_wait().context("Не удалось проверить llama-server")? {
+                    let log_text = read_to_string(&log_path).unwrap_or_default();
+                    anyhow::bail!(
+                        "llama-server завершился при запуске ({status}). Лог: {}\n{}",
+                        log_path.display(),
+                        log_text
+                    );
+                }
+            }
+            if let Ok(response) = client.get(format!("{}/health", self.base)).send() {
+                if response.status().is_success() {
+                    return Ok(());
+                }
             }
             thread::sleep(Duration::from_secs(1));
         }
-        let log_text=read_to_string(&log_path).unwrap_or_default();
-        anyhow::bail!("llama-server не стал готов за 120 секунд. Лог: {}\n{}",
-            log_path.display(),log_text)
+
+        let log_text = read_to_string(&log_path).unwrap_or_default();
+        anyhow::bail!(
+            "llama-server не стал готов за 120 секунд. Лог: {}\n{}",
+            log_path.display(),
+            log_text
+        )
     }
-    pub fn ask(&self,prompt:&str)->Result<String>{
-        let body=json!({"model":"local","messages":[{"role":"user","content":prompt}],
-            "temperature":0.7,"stream":false});
-        let response=reqwest::blocking::Client::new()
-            .post(format!("{}/v1/chat/completions",self.base)).json(&body)
-            .send().context("Не удалось отправить запрос в llama-server")?;
+
+    pub fn ask(&self, prompt: &str) -> Result<String> {
+        let body = json!({
+            "model": "local",
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.7,
+            "stream": false
+        });
+        let client = reqwest::blocking::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(600))
+            .build()
+            .context("Не удалось создать HTTP-клиент")?;
+        let response = client
+            .post(format!("{}/v1/chat/completions", self.base))
+            .json(&body)
+            .send()
+            .context("Не удалось отправить запрос в llama-server")?;
+
         if !response.status().is_success() {
-            let status=response.status();
-            let details=response.text().unwrap_or_default();
+            let status = response.status();
+            let details = response.text().unwrap_or_default();
             anyhow::bail!("llama-server вернул HTTP {status}: {details}");
         }
-        let v:serde_json::Value=response.json().context("llama-server вернул некорректный JSON")?;
-        Ok(v["choices"][0]["message"]["content"].as_str()
-            .unwrap_or("Пустой ответ модели").to_string())
+
+        let value: serde_json::Value = response.json()
+            .context("llama-server вернул некорректный JSON")?;
+        Ok(value["choices"][0]["message"]["content"]
+            .as_str()
+            .unwrap_or("Пустой ответ модели")
+            .to_string())
     }
-    pub fn stop(&mut self){if let Some(mut c)=self.child.take(){let _=c.kill();let _=c.wait();}}
+
+    pub fn stop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
 }
-impl Drop for LocalEngine {fn drop(&mut self){self.stop();}}
+
+impl Drop for LocalEngine {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
