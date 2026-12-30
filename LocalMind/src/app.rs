@@ -1,6 +1,6 @@
 use crate::{
     catalog::{load_catalog, ModelFamily, ModelVariant},
-    chat::{spawn_engine_worker, EngineCommand},
+    chat::{spawn_engine_worker, EngineCommand, EngineReply},
     database::{Chat, Database, Message},
     hardware::{inspect, HardwareReport},
     localization::{AppSettings, Language},
@@ -73,7 +73,7 @@ pub struct LocalMindApp {
     download_done: u64,
     download_total: Option<u64>,
     notice: String,
-    pending_reply: Option<(Receiver<String>, String)>,
+    pending_reply: Option<(Receiver<EngineReply>, String)>,
     engine_tx: Sender<EngineCommand>,
 }
 
@@ -293,7 +293,16 @@ impl eframe::App for LocalMindApp {
             }
         }
 
-        if let Some((id, answer)) = finished_reply {
+        if let Some((id, engine_reply)) = finished_reply {
+            let answer = match engine_reply {
+                EngineReply::Answer(answer) => answer,
+                EngineReply::StartError(details) => {
+                    format!("{}: {details}", self.tr("model_start_error"))
+                }
+                EngineReply::GenerationError(details) => {
+                    format!("{}: {details}", self.tr("model_generation_error"))
+                }
+            };
             if let Some(database) = &self.db {
                 let _ = database.add_message(&id, "assistant", &answer);
             }
