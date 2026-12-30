@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use serde_json::json;
 use std::{
     fs::{read_to_string, OpenOptions},
+    net::TcpListener,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
@@ -19,20 +20,22 @@ pub enum EngineCommand {
     },
 }
 
-/// Keep the model resident between messages, but unload it after five idle
-/// minutes so low-memory computers can reclaim RAM and VRAM.
+/// A single worker owns llama-server for the whole application lifetime.
+/// Reusing the process avoids paying the model-load cost for every message.
 pub fn spawn_engine_worker() -> Sender<EngineCommand> {
     let (tx, rx): (Sender<EngineCommand>, Receiver<EngineCommand>) = mpsc::channel();
+
     thread::spawn(move || {
         let mut engine = LocalEngine::new();
         let mut loaded_model: Option<PathBuf> = None;
         let mut last_activity = Instant::now();
+        let mut idle_unload_after = Duration::from_secs(300);
 
         loop {
-            let command = match rx.recv_timeout(Duration::from_secs(30)) {
+            let command = match rx.recv_timeout(Duration::from_secs(10)) {
                 Ok(command) => command,
                 Err(RecvTimeoutError::Timeout) => {
-                    if loaded_model.is_some() && last_activity.elapsed() >= Duration::from_secs(300) {
+                    if loaded_model.is_some() && last_activity.elapsed() >= idle_unload_after {
                         engine.stop();
                         loaded_model = None;
                     }
@@ -44,9 +47,24 @@ pub fn spawn_engine_worker() -> Sender<EngineCommand> {
             match command {
                 EngineCommand::Ask { runtime, model, prompt, reply } => {
                     if loaded_model.as_ref() != Some(&model) || !engine.is_running() {
+                        engine.stop();
+
                         match engine.start(&runtime, &model) {
-                            Ok(()) => loaded_model = Some(model.clone()),
+                            Ok(()) => {
+                                loaded_model = Some(model.clone());
+
+                                // Reclaim memory sooner on small systems. Larger PCs
+                                // keep the model warm longer to avoid repeated reloads.
+                                let mut system = System::new();
+                                system.refresh_memory();
+                                idle_unload_after = if system.total_memory() < 8 * 1024_u64.pow(3) {
+                                    Duration::from_secs(120)
+                                } else {
+                                    Duration::from_secs(300)
+                                };
+                            }
                             Err(error) => {
+                                engine.stop();
                                 loaded_model = None;
                                 let _ = reply.send(format!("Ошибка запуска модели: {error:#}"));
                                 last_activity = Instant::now();
@@ -63,6 +81,7 @@ pub fn spawn_engine_worker() -> Sender<EngineCommand> {
                             format!("Ошибка генерации: {error:#}")
                         }
                     };
+
                     last_activity = Instant::now();
                     let _ = reply.send(answer);
                 }
@@ -71,17 +90,29 @@ pub fn spawn_engine_worker() -> Sender<EngineCommand> {
 
         engine.stop();
     });
+
     tx
 }
 
 pub struct LocalEngine {
     child: Option<Child>,
     base: String,
+    client: reqwest::blocking::Client,
 }
 
 impl LocalEngine {
     pub fn new() -> Self {
-        Self { child: None, base: "http://127.0.0.1:9931".into() }
+        let client = reqwest::blocking::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(600))
+            .build()
+            .unwrap_or_else(|_| reqwest::blocking::Client::new());
+
+        Self {
+            child: None,
+            base: String::new(),
+            client,
+        }
     }
 
     pub fn is_running(&mut self) -> bool {
@@ -89,9 +120,11 @@ impl LocalEngine {
             .and_then(|child| child.try_wait().ok())
             .map(|status| status.is_none())
             .unwrap_or(false);
+
         if !running {
             self.stop();
         }
+
         running
     }
 
@@ -101,30 +134,37 @@ impl LocalEngine {
         let has_nvidia = Command::new("nvidia-smi")
             .arg("-L")
             .output()
-            .map(|o| o.status.success())
+            .map(|output| output.status.success())
             .unwrap_or(false);
 
-        // Prefer CUDA on NVIDIA systems. If its driver/backend cannot start,
-        // automatically retry with the bundled CPU build.
+        // Prefer CUDA on NVIDIA systems. If CUDA cannot initialize or fit the
+        // available VRAM, retry with the bundled CPU backend automatically.
         let mut candidates: Vec<(PathBuf, bool)> = Vec::new();
+
         if has_nvidia {
             candidates.push((runtime.join("cuda").join("llama-server.exe"), true));
         }
+
         candidates.push((runtime.join("cpu").join("llama-server.exe"), false));
 
         // Compatibility with older packages that stored the server at runtime root.
         candidates.push((runtime.join("llama-server.exe"), has_nvidia));
 
         let mut errors = Vec::new();
+
         for (exe, use_cuda) in candidates {
             if !exe.exists() {
                 continue;
             }
+
             self.stop();
+
             match self.start_candidate(&exe, model, use_cuda) {
                 Ok(()) => return Ok(()),
                 Err(error) => {
                     errors.push(format!("{}: {error:#}", exe.display()));
+                    // A failed readiness check must never leave a server running.
+                    self.stop();
                 }
             }
         }
@@ -134,61 +174,100 @@ impl LocalEngine {
                 "Не найден llama-server.exe. Ожидаются runtime\\cpu\\llama-server.exe и runtime\\cuda\\llama-server.exe."
             );
         }
-        anyhow::bail!("Не удалось запустить локальный движок. Попытки:\n{}", errors.join("\n\n"))
+
+        anyhow::bail!(
+            "Не удалось запустить локальный движок. Попытки:\n{}",
+            errors.join("\n\n")
+        )
     }
 
     fn start_candidate(&mut self, exe: &Path, model: &Path, use_cuda: bool) -> Result<()> {
         let runtime_dir = exe.parent().unwrap_or_else(|| Path::new("."));
         let log_path = runtime_dir.join("llama-server.log");
-        let log = OpenOptions::new().create(true).truncate(true).write(true).open(&log_path)
+
+        let log = OpenOptions::new()
+            .create(true)
+            .truncate(true)
+            .write(true)
+            .open(&log_path)
             .with_context(|| format!("Не удалось создать лог {}", log_path.display()))?;
+
         let stdout = log.try_clone().context("Не удалось открыть лог для stdout")?;
 
         let mut system = System::new();
         system.refresh_memory();
-        let available_ram_gb = system.available_memory() as f32 / 1024.0_f32.powi(3);
-        let model_size_gb = model.metadata().map(|m| m.len() as f32 / 1e9).unwrap_or(0.0);
 
-        let threads = std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(4)
-            .clamp(1, 8);
+        let available_ram_bytes = system.available_memory();
+        let available_ram_gb = available_ram_bytes as f64 / 1024_f64.powi(3);
+        let model_size_gb = model.metadata()
+            .map(|metadata| metadata.len() as f64 / 1e9)
+            .unwrap_or(0.0);
 
-        let (batch, ubatch) = if available_ram_gb < 4.0 {
+        let logical_cores = std::thread::available_parallelism()
+            .map(|count| count.get())
+            .unwrap_or(2);
+
+        // Leave at least one logical core for Windows and the UI. Batch
+        // processing uses no more than eight threads to avoid oversubscription.
+        let threads = logical_cores.saturating_sub(1).clamp(1, 8);
+        let threads_batch = logical_cores.clamp(1, 8);
+
+        // Smaller batches reduce temporary RAM/VRAM allocations. This is often
+        // more important for weak PCs than maximizing prompt-ingestion speed.
+        let (batch, ubatch) = if available_ram_gb < 2.5 {
+            (64, 32)
+        } else if available_ram_gb < 4.5 {
             (128, 64)
-        } else if available_ram_gb < 8.0 {
+        } else if available_ram_gb < 7.0 {
             (256, 128)
         } else {
             (512, 256)
         };
 
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .context("Не удалось выделить локальный порт для llama-server")?;
+        let port = listener.local_addr()?.port();
+        drop(listener);
+
+        self.base = format!("http://127.0.0.1:{port}");
+
         let mut command = Command::new(exe);
         command
             .arg("-m").arg(model)
             .arg("--host").arg("127.0.0.1")
-            .arg("--port").arg("9931")
+            .arg("--port").arg(port.to_string())
             .arg("-np").arg("1")
             .arg("-t").arg(threads.to_string())
-            .arg("-tb").arg(threads.to_string())
+            .arg("-tb").arg(threads_batch.to_string())
             .arg("-b").arg(batch.to_string())
-            .arg("-ub").arg(ubatch.to_string());
+            .arg("-ub").arg(ubatch.to_string())
+            // Q8 KV cache uses substantially less memory than the default F16
+            // cache while retaining good quality for ordinary chat workloads.
+            .arg("--cache-type-k").arg("q8_0")
+            .arg("--cache-type-v").arg("q8_0")
+            // Keep the desktop responsive while inference runs in the background.
+            .arg("--prio").arg("-1");
 
         if use_cuda {
-            // Let llama.cpp calculate the safe GPU layer split and context size
-            // from actual free VRAM instead of forcing a fixed -ngl value.
+            // llama.cpp chooses how many layers fit in currently available VRAM.
+            // A 1K minimum context lets 4 GB GPUs load models that would fail
+            // with the upstream 4K fitting minimum.
             command.arg("--fit").arg("on").arg("--fit-ctx").arg("1024");
         } else {
-            // CPU-only systems need a conservative context based on currently
-            // available host RAM and the size of the selected GGUF file.
-            let context = if available_ram_gb < 3.0 {
+            // Reserve RAM for Windows and the application before choosing context.
+            // Large GGUF files on tight-memory systems get a smaller context.
+            let tight_memory = model_size_gb > (available_ram_gb - 1.25).max(0.0);
+
+            let context = if available_ram_gb < 2.5 {
                 512
-            } else if available_ram_gb < 5.0 || model_size_gb > available_ram_gb * 0.8 {
+            } else if available_ram_gb < 4.5 || (tight_memory && available_ram_gb < 7.0) {
                 1024
-            } else if available_ram_gb < 8.0 {
+            } else if available_ram_gb < 7.0 || tight_memory {
                 2048
             } else {
                 4096
             };
+
             command.arg("-c").arg(context.to_string());
         }
 
@@ -198,12 +277,6 @@ impl LocalEngine {
             .stderr(Stdio::from(log))
             .spawn()
             .context("Не удалось запустить llama-server")?);
-
-        let client = reqwest::blocking::Client::builder()
-            .connect_timeout(Duration::from_secs(2))
-            .timeout(Duration::from_secs(3))
-            .build()
-            .context("Не удалось создать HTTP-клиент")?;
 
         for _ in 0..120 {
             if let Some(child) = self.child.as_mut() {
@@ -216,11 +289,13 @@ impl LocalEngine {
                     );
                 }
             }
-            if let Ok(response) = client.get(format!("{}/health", self.base)).send() {
+
+            if let Ok(response) = self.client.get(format!("{}/health", self.base)).send() {
                 if response.status().is_success() {
                     return Ok(());
                 }
             }
+
             thread::sleep(Duration::from_secs(1));
         }
 
@@ -239,12 +314,8 @@ impl LocalEngine {
             "temperature": 0.7,
             "stream": false
         });
-        let client = reqwest::blocking::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(600))
-            .build()
-            .context("Не удалось создать HTTP-клиент")?;
-        let response = client
+
+        let response = self.client
             .post(format!("{}/v1/chat/completions", self.base))
             .json(&body)
             .send()
@@ -258,6 +329,7 @@ impl LocalEngine {
 
         let value: serde_json::Value = response.json()
             .context("llama-server вернул некорректный JSON")?;
+
         Ok(value["choices"][0]["message"]["content"]
             .as_str()
             .unwrap_or("Пустой ответ модели")
