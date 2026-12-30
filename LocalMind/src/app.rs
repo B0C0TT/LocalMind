@@ -143,7 +143,7 @@ impl eframe::App for LocalMindApp {
   });if !open{self.show_new=false;}}
 
   if !self.notice.is_empty(){egui::TopBottomPanel::bottom("notice").show(ctx,|ui|{ui.label(&self.notice);});}
-  // Idle UI does not need polling: wake only while a model download or reply is active.
+  // Idle UI does not need polling; wake only while a download, reply, or hardware scan is active.
   if self.pending_reply.is_some() || self.download_rx.is_some() || self.hardware_rx.is_some() {
    ctx.request_repaint_after(std::time::Duration::from_millis(if self.pending_reply.is_some(){100}else{200}));
   }
