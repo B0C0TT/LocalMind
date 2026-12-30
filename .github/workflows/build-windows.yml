@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: localmind-windows-build-${{ github.ref }}
+  group: localmind-windows-build-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -34,6 +34,9 @@ jobs:
 
       - name: Check project
         run: cargo check --manifest-path LocalMind/Cargo.toml --target x86_64-pc-windows-msvc
+
+      - name: Test project
+        run: cargo test --manifest-path LocalMind/Cargo.toml --target x86_64-pc-windows-msvc
 
       - name: Build release
         run: cargo build --release --manifest-path LocalMind/Cargo.toml --target x86_64-pc-windows-msvc
