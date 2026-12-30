@@ -11,12 +11,19 @@ use std::{
 };
 use sysinfo::System;
 
+#[derive(Debug)]
+pub enum EngineReply {
+    Answer(String),
+    StartError(String),
+    GenerationError(String),
+}
+
 pub enum EngineCommand {
     Ask {
         runtime: PathBuf,
         model: PathBuf,
         prompt: String,
-        reply: Sender<String>,
+        reply: Sender<EngineReply>,
     },
 }
 
@@ -66,24 +73,24 @@ pub fn spawn_engine_worker() -> Sender<EngineCommand> {
                             Err(error) => {
                                 engine.stop();
                                 loaded_model = None;
-                                let _ = reply.send(format!("Ошибка запуска модели: {error:#}"));
+                                let _ = reply.send(EngineReply::StartError(format!("{error:#}")));
                                 last_activity = Instant::now();
                                 continue;
                             }
                         }
                     }
 
-                    let answer = match engine.ask(&prompt) {
-                        Ok(answer) => answer,
+                    let result = match engine.ask(&prompt) {
+                        Ok(answer) => EngineReply::Answer(answer),
                         Err(error) => {
                             engine.stop();
                             loaded_model = None;
-                            format!("Ошибка генерации: {error:#}")
+                            EngineReply::GenerationError(format!("{error:#}"))
                         }
                     };
 
                     last_activity = Instant::now();
-                    let _ = reply.send(answer);
+                    let _ = reply.send(result);
                 }
             }
         }
@@ -171,12 +178,12 @@ impl LocalEngine {
 
         if errors.is_empty() {
             anyhow::bail!(
-                "Не найден llama-server.exe. Ожидаются runtime\\cpu\\llama-server.exe и runtime\\cuda\\llama-server.exe."
+                "llama-server.exe was not found. Expected runtime\\cpu\\llama-server.exe and runtime\\cuda\\llama-server.exe."
             );
         }
 
         anyhow::bail!(
-            "Не удалось запустить локальный движок. Попытки:\n{}",
+            "Could not start the local inference engine. Attempts:\n{}",
             errors.join("\n\n")
         )
     }
@@ -190,9 +197,9 @@ impl LocalEngine {
             .truncate(true)
             .write(true)
             .open(&log_path)
-            .with_context(|| format!("Не удалось создать лог {}", log_path.display()))?;
+            .with_context(|| format!("Could not create log file {}", log_path.display()))?;
 
-        let stdout = log.try_clone().context("Не удалось открыть лог для stdout")?;
+        let stdout = log.try_clone().context("Could not clone log handle for stdout")?;
 
         let mut system = System::new();
         system.refresh_memory();
@@ -225,7 +232,7 @@ impl LocalEngine {
         };
 
         let listener = TcpListener::bind("127.0.0.1:0")
-            .context("Не удалось выделить локальный порт для llama-server")?;
+            .context("Could not allocate a local port for llama-server")?;
         let port = listener.local_addr()?.port();
         drop(listener);
 
@@ -276,14 +283,14 @@ impl LocalEngine {
             .stdout(Stdio::from(stdout))
             .stderr(Stdio::from(log))
             .spawn()
-            .context("Не удалось запустить llama-server")?);
+            .context("Could not start llama-server")?);
 
         for _ in 0..120 {
             if let Some(child) = self.child.as_mut() {
-                if let Some(status) = child.try_wait().context("Не удалось проверить llama-server")? {
+                if let Some(status) = child.try_wait().context("Could not check llama-server process")? {
                     let log_text = read_to_string(&log_path).unwrap_or_default();
                     anyhow::bail!(
-                        "llama-server завершился при запуске ({status}). Лог: {}\n{}",
+                        "llama-server exited during startup ({status}). Log: {}\n{}",
                         log_path.display(),
                         log_text
                     );
@@ -301,7 +308,7 @@ impl LocalEngine {
 
         let log_text = read_to_string(&log_path).unwrap_or_default();
         anyhow::bail!(
-            "llama-server не стал готов за 120 секунд. Лог: {}\n{}",
+            "llama-server did not become ready within 120 seconds. Log: {}\n{}",
             log_path.display(),
             log_text
         )
@@ -319,7 +326,7 @@ impl LocalEngine {
             .post(format!("{}/v1/chat/completions", self.base))
             .json(&body)
             .send()
-            .context("Не удалось отправить запрос в llama-server")?;
+            .context("Could not send request to llama-server")?;
 
         if !response.status().is_success() {
             let status = response.status();
@@ -328,11 +335,11 @@ impl LocalEngine {
         }
 
         let value: serde_json::Value = response.json()
-            .context("llama-server вернул некорректный JSON")?;
+            .context("llama-server returned invalid JSON")?;
 
         Ok(value["choices"][0]["message"]["content"]
             .as_str()
-            .unwrap_or("Пустой ответ модели")
+            .unwrap_or("Empty model response")
             .to_string())
     }
 
