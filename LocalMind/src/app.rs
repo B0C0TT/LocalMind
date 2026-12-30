@@ -507,7 +507,7 @@ impl LocalMindApp {
                     for message in &self.messages {
                         ui.group(|ui| {
                             ui.strong(if message.role == "user" {
-                                "Вы / You"
+                                self.tr("you")
                             } else {
                                 "LocalMind AI"
                             });
@@ -653,7 +653,7 @@ impl LocalMindApp {
                 let cpu_name = if hardware.cpu_name.is_empty() {
                     self.tr("unknown_cpu")
                 } else {
-                    &hardware.cpu_name
+                    hardware.cpu_name.as_str()
                 };
                 ui.label(format!("{}: {}", self.tr("cpu"), cpu_name));
                 ui.label(format!(
