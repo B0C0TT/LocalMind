@@ -50,8 +50,29 @@ jobs:
           Copy-Item "LocalMind/target/x86_64-pc-windows-msvc/release/localmind.exe" $dist
           Copy-Item "LocalMind/catalog" "$dist/catalog" -Recurse
           Copy-Item "LocalMind/README.md" "$dist/README.md"
-          if (Test-Path "LocalMind/runtime") {
-            Copy-Item "LocalMind/runtime" "$dist/runtime" -Recurse
+
+          # Runtime must be part of the one-click package; never publish an EXE
+          # that depends on the user manually finding separate engine ZIP files.
+          $runtime = "LocalMind/runtime"
+          $required = @(
+            "$runtime/cpu/llama-server.exe",
+            "$runtime/cuda/llama-server.exe",
+            "$runtime/cuda/ggml-cuda.dll",
+            "$runtime/cuda/cudart64_12.dll",
+            "$runtime/cuda/cublas64_12.dll",
+            "$runtime/cuda/cublasLt64_12.dll"
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path $file)) { throw "Required bundled runtime file is missing: $file" }
+          }
+
+          Copy-Item $runtime "$dist/runtime" -Recurse -Force
+
+          foreach ($file in $required) {
+            $relative = $file.Substring("$runtime/".Length)
+            if (-not (Test-Path "$dist/runtime/$relative")) {
+              throw "Runtime package is incomplete: $relative"
+            }
           }
 
       - name: Upload Windows build
