@@ -123,7 +123,7 @@ mod tests {
         validate_catalog(&families).expect("all model entries must pass validation");
 
         let model_count: usize = families.iter().map(|family| family.variants.len()).sum();
-        assert!(families.len() >= 5, "expected several model families");
-        assert!(model_count >= 12, "expected an expanded model catalogue");
+        assert!(families.len() >= 10, "expected a broad set of model families");
+        assert!(model_count >= 20, "expected at least twenty catalogue variants");
     }
 }
