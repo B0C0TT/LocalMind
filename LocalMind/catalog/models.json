@@ -73,6 +73,23 @@
         "notes": "Более мощный вариант. Требует заметно больше памяти; при нехватке VRAM часть вычислений выполняется на CPU.",
         "notes_en": "A stronger option that needs considerably more memory. When VRAM is insufficient, some work is offloaded to the CPU.",
         "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785"
+      },
+      {
+        "id": "qwen3-0.6b-q8",
+        "display_name": "Qwen3 0.6B Q8_0",
+        "filename": "Qwen3-0.6B-Q8_0.gguf",
+        "url": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf",
+        "format": "GGUF",
+        "quantization": "Q8_0",
+        "size_gb": 0.81,
+        "min_ram_gb": 4,
+        "min_vram_gb": 1.5,
+        "context": 4096,
+        "license": "Apache-2.0",
+        "official_repository": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF",
+        "notes": "Вариант с 8-битной квантизацией: файл почти вдвое больше Q4_0, зато сохраняет больше точности исходных весов.",
+        "notes_en": "An 8-bit quantized option: nearly twice the size of Q4_0, but it preserves more precision from the original weights.",
+        "sha256": "361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d"
       }
     ]
   },
@@ -116,6 +133,23 @@
         "notes": "Более сильный компактный вариант для диалогов и текстов. Использование регулируется лицензией Meta Llama 3.2.",
         "notes_en": "A stronger compact option for chat and writing. Use is governed by the Meta Llama 3.2 license.",
         "sha256": "6c1a2b41161032677be168d354123594c0e6e67d2b9227c84f296ad037c728ff"
+      },
+      {
+        "id": "llama32-3b-q8",
+        "display_name": "Llama 3.2 3B Instruct Q8_0",
+        "filename": "Llama-3.2-3B-Instruct-Q8_0.gguf",
+        "url": "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/c346bfc2029e79ba6d7edf026cf01fe44242db0d/Llama-3.2-3B-Instruct-Q8_0.gguf",
+        "format": "GGUF",
+        "quantization": "Q8_0",
+        "size_gb": 3.42,
+        "min_ram_gb": 12,
+        "min_vram_gb": 4.5,
+        "context": 4096,
+        "license": "Llama 3.2 Community License",
+        "official_repository": "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF",
+        "notes": "Высококачественная Q8_0-квантизация 3B-модели. Требует заметно больше памяти, чем Q4-вариант.",
+        "notes_en": "A higher-quality Q8_0 quantization of the 3B model. It needs considerably more memory than the Q4 variant.",
+        "sha256": "b5607b5090a8280063fff2d706bb3408ca6542341b06aab39c3eca0a28575921"
       }
     ]
   },
@@ -254,6 +288,23 @@
         "notes": "Лёгкая модель для простого общения и небольших задач. По глубине ответов уступает крупным моделям.",
         "notes_en": "A lightweight model for simple chat and small tasks. Its responses are less capable than those of larger models.",
         "sha256": "77665ea4815999596525c636fbeb56ba8b080b46ae85efef4f0d986a139834d7"
+      },
+      {
+        "id": "smollm2-360m-q4km",
+        "display_name": "SmolLM2 360M Instruct",
+        "filename": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 0.27,
+        "min_ram_gb": 2,
+        "min_vram_gb": 0.5,
+        "context": 4096,
+        "license": "Apache-2.0",
+        "official_repository": "https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF",
+        "notes": "Один из самых маленьких вариантов каталога, особенно для слабых ПК. Подходит для простых запросов, но уступает большим моделям в сложных задачах.",
+        "notes_en": "One of the smallest options in the catalogue, especially for low-end PCs. Suitable for simple prompts, but less capable on complex tasks.",
+        "sha256": "2fa3f013dcdd7b99f9b237717fa0b12d75bbb89984cc1274be1471a465bac9c2"
       }
     ]
   },
@@ -297,6 +348,23 @@
         "notes": "Более мощный вариант для программирования и анализа небольших фрагментов кода; требует больше памяти.",
         "notes_en": "A stronger option for coding and analyzing smaller codebases; it needs more memory.",
         "sha256": "3da3afe6cf5c674ac195803ea0dd6fee7e1c228c2105c1ce8c66890d1d4ab460"
+      },
+      {
+        "id": "qwen25-coder-7b-q4km",
+        "display_name": "Qwen2.5 Coder 7B Instruct",
+        "filename": "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/main/Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 4.68,
+        "min_ram_gb": 16,
+        "min_vram_gb": 6,
+        "context": 4096,
+        "license": "Apache-2.0",
+        "official_repository": "https://huggingface.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF",
+        "notes": "Более мощная специализированная модель для программирования. Для комфортной работы желательно 16 GB ОЗУ и больше.",
+        "notes_en": "A stronger coding-specialized model. 16 GB RAM or more is recommended for comfortable use.",
+        "sha256": "1664fccab734674a50763490a8c6931b70e3f2f8ec10031b54806d30e5f956b6"
       }
     ]
   },
@@ -323,6 +391,136 @@
         "notes": "Более крупная универсальная модель. Для комфортной работы желательно 16 GB ОЗУ; на 4 GB VRAM потребуется CPU offload.",
         "notes_en": "A larger general-purpose model. 16 GB RAM is recommended; systems with 4 GB VRAM will need CPU offloading.",
         "sha256": "1270d22c0fbb3d092fb725d4d96c457b7b687a5f5a715abe1e818da303e562b6"
+      }
+    ]
+  },
+  {
+    "id": "tinyllama",
+    "publisher": "TinyLlama community",
+    "family": "TinyLlama 1.1B Chat",
+    "description": "Компактная чат-модель для коротких диалогов на компьютерах с ограниченными ресурсами.",
+    "description_en": "A compact chat model for short conversations on computers with limited resources.",
+    "variants": [
+      {
+        "id": "tinyllama-1.1b-chat-q4km",
+        "display_name": "TinyLlama 1.1B Chat",
+        "filename": "tinyllama-1.1b-chat-v1.0-q4_k_m.gguf",
+        "url": "https://huggingface.co/hieupt/TinyLlama-1.1B-Chat-v1.0-Q4_K_M-GGUF/resolve/main/tinyllama-1.1b-chat-v1.0-q4_k_m.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 0.67,
+        "min_ram_gb": 4,
+        "min_vram_gb": 1.5,
+        "context": 2048,
+        "license": "Apache-2.0",
+        "official_repository": "https://huggingface.co/hieupt/TinyLlama-1.1B-Chat-v1.0-Q4_K_M-GGUF",
+        "notes": "Небольшая чат-модель из сообщества. Старая и простая по возможностям, зато может быть полезна как лёгкий вариант.",
+        "notes_en": "A small community-hosted chat model. Older and limited in capability, but useful as a lightweight option.",
+        "sha256": "639a8ea9f4ef2d92177a8e3b02ae2702182b5445be575fc691215c9502c7fe27"
+      }
+    ]
+  },
+  {
+    "id": "phi35",
+    "publisher": "Microsoft",
+    "family": "Phi-3.5 Mini Instruct",
+    "description": "Компактная мультиязычная модель Microsoft для диалогов, логических задач и текста.",
+    "description_en": "A compact multilingual Microsoft model for chat, reasoning tasks, and writing.",
+    "variants": [
+      {
+        "id": "phi35-mini-q4km",
+        "display_name": "Phi-3.5 Mini Instruct",
+        "filename": "Phi-3.5-mini-instruct-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF/resolve/b1693692c4758ac83f0d0e65aff9b4f945f29941/Phi-3.5-mini-instruct-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 2.39,
+        "min_ram_gb": 8,
+        "min_vram_gb": 4,
+        "context": 4096,
+        "license": "MIT",
+        "official_repository": "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF",
+        "notes": "Мультиязычная модель примерно на 3.8B параметров. Хороший вариант среднего размера; проверьте лицензию MIT.",
+        "notes_en": "A multilingual model with roughly 3.8B parameters. A useful mid-sized option; released under the MIT license.",
+        "sha256": "e4165e3a71af97f1b4820da61079826d8752a2088e313af0c7d346796c38eff5"
+      }
+    ]
+  },
+  {
+    "id": "mistral_nemo",
+    "publisher": "Mistral AI",
+    "family": "Mistral Nemo Instruct 12B",
+    "description": "Крупная мультиязычная модель для диалогов, длинных текстов и более сложных задач.",
+    "description_en": "A larger multilingual model for chat, long-form writing, and more demanding tasks.",
+    "variants": [
+      {
+        "id": "mistral-nemo-12b-q4km",
+        "display_name": "Mistral Nemo Instruct 12B",
+        "filename": "Mistral-Nemo-Instruct-2407-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/Mistral-Nemo-Instruct-2407-GGUF/resolve/77e7ebe6eb03fc439c617f66f50b3e5c40a9bf93/Mistral-Nemo-Instruct-2407-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 7.48,
+        "min_ram_gb": 24,
+        "min_vram_gb": 10,
+        "context": 4096,
+        "license": "Apache-2.0",
+        "official_repository": "https://huggingface.co/bartowski/Mistral-Nemo-Instruct-2407-GGUF",
+        "notes": "Большая 12B-модель. Предназначена для мощных ПК; на слабых компьютерах будет очень медленной и может не поместиться в память.",
+        "notes_en": "A large 12B model intended for powerful PCs. It will be very slow on low-end computers and may not fit in memory.",
+        "sha256": "7c1a10d202d8788dbe5628dc962254d10654c853cae6aaeca0618f05490d4a46"
+      }
+    ]
+  },
+  {
+    "id": "granite",
+    "publisher": "IBM",
+    "family": "Granite 3.3 2B Instruct",
+    "description": "Компактная модель IBM для инструкций, общения и технических задач.",
+    "description_en": "A compact IBM model for instruction following, chat, and technical tasks.",
+    "variants": [
+      {
+        "id": "granite33-2b-q4km",
+        "display_name": "Granite 3.3 2B Instruct",
+        "filename": "granite-3.3-2B-instruct-Q4_K_M.gguf",
+        "url": "https://huggingface.co/lm-kit/granite-3.3-2b-instruct-gguf/resolve/main/granite-3.3-2B-instruct-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 1.55,
+        "min_ram_gb": 8,
+        "min_vram_gb": 2.5,
+        "context": 4096,
+        "license": "Apache-2.0",
+        "official_repository": "https://huggingface.co/lm-kit/granite-3.3-2b-instruct-gguf",
+        "notes": "Сообщественная GGUF-сборка модели Granite 3.3. Файл проверен по SHA-256; источник — LM-Kit на Hugging Face.",
+        "notes_en": "A community GGUF conversion of Granite 3.3. The file is checksum-verified; the source is LM-Kit on Hugging Face.",
+        "sha256": "dbe4dd51bd6c1e39f96c831bf086454c9b313bd1c279ebb7166f2a37d86598da"
+      }
+    ]
+  },
+  {
+    "id": "qwen25",
+    "publisher": "Alibaba / Qwen",
+    "family": "Qwen2.5 Instruct",
+    "description": "Предыдущее поколение Qwen с очень компактными вариантами для слабых компьютеров.",
+    "description_en": "The previous Qwen generation, including very compact options for low-end computers.",
+    "variants": [
+      {
+        "id": "qwen25-0.5b-instruct-q4km",
+        "display_name": "Qwen2.5 0.5B Instruct",
+        "filename": "Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 0.4,
+        "min_ram_gb": 4,
+        "min_vram_gb": 1,
+        "context": 4096,
+        "license": "Apache-2.0",
+        "official_repository": "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF",
+        "notes": "Очень небольшая универсальная модель. Подойдёт для базовых задач, но не стоит ожидать глубины крупных моделей.",
+        "notes_en": "A very small general-purpose model. It is suitable for basic tasks, but should not be expected to match larger models.",
+        "sha256": "6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653"
       }
     ]
   }
