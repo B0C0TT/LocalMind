@@ -3,7 +3,8 @@
     "id": "qwen3",
     "publisher": "Alibaba / Qwen",
     "family": "Qwen3",
-    "description": "Семейство GGUF-моделей разных размеров. Малые варианты предназначены для компьютеров с ограниченными ресурсами.",
+    "description": "Универсальное семейство с вариантами от очень лёгкой модели до 8B.",
+    "description_en": "A general-purpose family ranging from a very small model to an 8B option.",
     "variants": [
       {
         "id": "qwen3-0.6b-q4",
@@ -18,7 +19,9 @@
         "context": 4096,
         "license": "Apache-2.0",
         "official_repository": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF",
-        "notes": "Самый лёгкий вариант каталога. Подходит для слабых ПК и простых повседневных задач."
+        "notes": "Самый лёгкий вариант каталога. Подходит для простых повседневных задач и слабых ПК.",
+        "notes_en": "The smallest option in the catalogue. Suited to simple everyday tasks and low-end PCs.",
+        "sha256": "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
       },
       {
         "id": "qwen3-1.7b-q4km",
@@ -33,7 +36,9 @@
         "context": 4096,
         "license": "Apache-2.0",
         "official_repository": "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF",
-        "notes": "Лёгкая модель для базового общения, небольших текстов и несложного кода."
+        "notes": "Лёгкая модель для базового общения, небольших текстов и несложного кода.",
+        "notes_en": "A lightweight model for basic chat, short writing tasks, and simple code.",
+        "sha256": "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"
       },
       {
         "id": "qwen3-4b-q4km",
@@ -48,7 +53,9 @@
         "context": 4096,
         "license": "Apache-2.0",
         "official_repository": "https://huggingface.co/ggml-org/Qwen3-4B-GGUF",
-        "notes": "Сбалансированный вариант. На видеокартах с 4 GB VRAM часть слоёв может выполняться на процессоре."
+        "notes": "Сбалансированный вариант. На видеокартах с 4 GB VRAM часть слоёв может перейти на процессор.",
+        "notes_en": "A balanced option. On GPUs with 4 GB VRAM, some layers may need to run on the CPU.",
+        "sha256": "ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328"
       },
       {
         "id": "qwen3-8b-q4km",
@@ -58,12 +65,195 @@
         "format": "GGUF",
         "quantization": "Q4_K_M",
         "size_gb": 5.03,
-        "min_ram_gb": 12,
+        "min_ram_gb": 16,
         "min_vram_gb": 6,
         "context": 4096,
         "license": "Apache-2.0",
         "official_repository": "https://huggingface.co/Qwen/Qwen3-8B-GGUF",
-        "notes": "Более требовательный вариант. При нехватке VRAM llama.cpp автоматически перенесёт часть вычислений на CPU."
+        "notes": "Более мощный вариант. Требует заметно больше памяти; при нехватке VRAM часть вычислений выполняется на CPU.",
+        "notes_en": "A stronger option that needs considerably more memory. When VRAM is insufficient, some work is offloaded to the CPU.",
+        "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785"
+      }
+    ]
+  },
+  {
+    "id": "llama32",
+    "publisher": "Meta",
+    "family": "Llama 3.2 Instruct",
+    "description": "Компактные инструкции модели Meta для повседневного общения и текстовых задач.",
+    "description_en": "Compact instruction-tuned Meta models for everyday chat and writing tasks.",
+    "variants": [
+      {
+        "id": "llama32-1b-q4km",
+        "display_name": "Llama 3.2 1B Instruct",
+        "filename": "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 0.81,
+        "min_ram_gb": 4,
+        "min_vram_gb": 1,
+        "context": 4096,
+        "license": "Llama 3.2 Community License",
+        "official_repository": "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF",
+        "notes": "Компактная модель для коротких ответов и базовых текстовых задач. Использование регулируется лицензией Meta Llama 3.2.",
+        "notes_en": "A compact model for short answers and basic text tasks. Use is governed by the Meta Llama 3.2 license.",
+        "sha256": "6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83"
+      },
+      {
+        "id": "llama32-3b-q4km",
+        "display_name": "Llama 3.2 3B Instruct",
+        "filename": "Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 2.02,
+        "min_ram_gb": 8,
+        "min_vram_gb": 3,
+        "context": 4096,
+        "license": "Llama 3.2 Community License",
+        "official_repository": "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF",
+        "notes": "Более сильный компактный вариант для диалогов и текстов. Использование регулируется лицензией Meta Llama 3.2.",
+        "notes_en": "A stronger compact option for chat and writing. Use is governed by the Meta Llama 3.2 license.",
+        "sha256": "6c1a2b41161032677be168d354123594c0e6e67d2b9227c84f296ad037c728ff"
+      }
+    ]
+  },
+  {
+    "id": "gemma3",
+    "publisher": "Google",
+    "family": "Gemma 3",
+    "description": "Небольшие модели Google с хорошим соотношением размера и возможностей.",
+    "description_en": "Small Google models with a useful balance between model size and capability.",
+    "variants": [
+      {
+        "id": "gemma3-1b-q4km",
+        "display_name": "Gemma 3 1B IT",
+        "filename": "google_gemma-3-1b-it-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF/resolve/main/google_gemma-3-1b-it-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 0.81,
+        "min_ram_gb": 4,
+        "min_vram_gb": 1,
+        "context": 4096,
+        "license": "Gemma Terms of Use",
+        "official_repository": "https://huggingface.co/bartowski/google_gemma-3-1b-it-GGUF",
+        "notes": "Лёгкая модель для быстрых ответов и простых задач. Перед использованием ознакомьтесь с условиями Gemma.",
+        "notes_en": "A lightweight model for quick answers and simple tasks. Review the Gemma terms before use.",
+        "sha256": "12bf0fff8815d5f73a3c9b586bd8fee8e7b248c935de70dec367679873d0f29d"
+      },
+      {
+        "id": "gemma3-4b-q4km",
+        "display_name": "Gemma 3 4B IT",
+        "filename": "google_gemma-3-4b-it-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/google_gemma-3-4b-it-GGUF/resolve/main/google_gemma-3-4b-it-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 2.49,
+        "min_ram_gb": 10,
+        "min_vram_gb": 4,
+        "context": 4096,
+        "license": "Gemma Terms of Use",
+        "official_repository": "https://huggingface.co/bartowski/google_gemma-3-4b-it-GGUF",
+        "notes": "Универсальный вариант среднего размера. При 4 GB VRAM может использоваться частичная выгрузка на CPU.",
+        "notes_en": "A mid-sized general-purpose option. With 4 GB VRAM, partial CPU offloading may be needed.",
+        "sha256": "4996030242583a40aa151ff93f49ed787ac8c25e4120c3ae4588b2e2a7d1ae94"
+      }
+    ]
+  },
+  {
+    "id": "phi4",
+    "publisher": "Microsoft",
+    "family": "Phi-4 Mini Instruct",
+    "description": "Компактная модель с упором на рассуждения, инструкции и программирование.",
+    "description_en": "A compact model focused on reasoning, instruction following, and coding.",
+    "variants": [
+      {
+        "id": "phi4-mini-q4km",
+        "display_name": "Phi-4 Mini Instruct",
+        "filename": "microsoft_Phi-4-mini-instruct-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/microsoft_Phi-4-mini-instruct-GGUF/resolve/main/microsoft_Phi-4-mini-instruct-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 2.49,
+        "min_ram_gb": 8,
+        "min_vram_gb": 3.5,
+        "context": 4096,
+        "license": "MIT",
+        "official_repository": "https://huggingface.co/bartowski/microsoft_Phi-4-mini-instruct-GGUF",
+        "notes": "Интересный вариант для логических задач и кода. Может быть требовательнее к памяти, чем модели похожего размера.",
+        "notes_en": "An interesting option for reasoning and coding. It can be more memory-demanding than similarly sized models.",
+        "sha256": "01999f17c39cc3074afae5e9c539bc82d45f2dd7faa3917c66cbef76fce8c0c2"
+      }
+    ]
+  },
+  {
+    "id": "deepseek_r1",
+    "publisher": "DeepSeek",
+    "family": "DeepSeek R1 Distill",
+    "description": "Модели с дистилляцией рассуждений DeepSeek R1 на базе Qwen. Могут отвечать медленнее обычных чат-моделей.",
+    "description_en": "Models distilled from DeepSeek R1 using Qwen. They may respond more slowly than ordinary chat models.",
+    "variants": [
+      {
+        "id": "deepseek-r1-qwen-1.5b-q4km",
+        "display_name": "DeepSeek R1 Distill Qwen 1.5B",
+        "filename": "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 1.12,
+        "min_ram_gb": 6,
+        "min_vram_gb": 2,
+        "context": 4096,
+        "license": "MIT",
+        "official_repository": "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF",
+        "notes": "Небольшая reasoning-модель для пошаговых логических задач. Не всегда быстрее обычных моделей.",
+        "notes_en": "A small reasoning model for multi-step logic tasks. It is not necessarily faster than standard chat models.",
+        "sha256": "1741e5b2d062b07acf048bf0d2c514dadf2a48f94e2b4aa0cfe069af3838ee2f"
+      },
+      {
+        "id": "deepseek-r1-qwen-7b-q4km",
+        "display_name": "DeepSeek R1 Distill Qwen 7B",
+        "filename": "DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-7B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 4.68,
+        "min_ram_gb": 16,
+        "min_vram_gb": 6,
+        "context": 4096,
+        "license": "MIT",
+        "official_repository": "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-7B-GGUF",
+        "notes": "Более серьёзная reasoning-модель. Рекомендуется 16 GB ОЗУ или больше; на слабых ПК будет медленной.",
+        "notes_en": "A larger reasoning model. 16 GB RAM or more is recommended; it will be slow on low-end PCs.",
+        "sha256": "731ece8d06dc7eda6f6572997feb9ee1258db0784827e642909d9b565641937b"
+      }
+    ]
+  },
+  {
+    "id": "smollm2",
+    "publisher": "Hugging Face / SmolLM",
+    "family": "SmolLM2",
+    "description": "Очень компактное семейство для компьютеров с ограниченными ресурсами.",
+    "description_en": "A very compact family intended for computers with limited resources.",
+    "variants": [
+      {
+        "id": "smollm2-1.7b-q4km",
+        "display_name": "SmolLM2 1.7B Instruct",
+        "filename": "SmolLM2-1.7B-Instruct-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/SmolLM2-1.7B-Instruct-GGUF/resolve/main/SmolLM2-1.7B-Instruct-Q4_K_M.gguf",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "size_gb": 1.06,
+        "min_ram_gb": 6,
+        "min_vram_gb": 2,
+        "context": 4096,
+        "license": "Apache-2.0",
+        "official_repository": "https://huggingface.co/bartowski/SmolLM2-1.7B-Instruct-GGUF",
+        "notes": "Лёгкая модель для простого общения и небольших задач. По глубине ответов уступает крупным моделям.",
+        "notes_en": "A lightweight model for simple chat and small tasks. Its responses are less capable than those of larger models.",
+        "sha256": "77665ea4815999596525c636fbeb56ba8b080b46ae85efef4f0d986a139834d7"
       }
     ]
   }
