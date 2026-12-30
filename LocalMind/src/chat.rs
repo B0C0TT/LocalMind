@@ -4,10 +4,75 @@ use std::{
     fs::{read_to_string, OpenOptions},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
+    sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use sysinfo::System;
+
+pub enum EngineCommand {
+    Ask {
+        runtime: PathBuf,
+        model: PathBuf,
+        prompt: String,
+        reply: Sender<String>,
+    },
+}
+
+/// Keep the model resident between messages, but unload it after five idle
+/// minutes so low-memory computers can reclaim RAM and VRAM.
+pub fn spawn_engine_worker() -> Sender<EngineCommand> {
+    let (tx, rx): (Sender<EngineCommand>, Receiver<EngineCommand>) = mpsc::channel();
+    thread::spawn(move || {
+        let mut engine = LocalEngine::new();
+        let mut loaded_model: Option<PathBuf> = None;
+        let mut last_activity = Instant::now();
+
+        loop {
+            let command = match rx.recv_timeout(Duration::from_secs(30)) {
+                Ok(command) => command,
+                Err(RecvTimeoutError::Timeout) => {
+                    if loaded_model.is_some() && last_activity.elapsed() >= Duration::from_secs(300) {
+                        engine.stop();
+                        loaded_model = None;
+                    }
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+            };
+
+            match command {
+                EngineCommand::Ask { runtime, model, prompt, reply } => {
+                    if loaded_model.as_ref() != Some(&model) || !engine.is_running() {
+                        match engine.start(&runtime, &model) {
+                            Ok(()) => loaded_model = Some(model.clone()),
+                            Err(error) => {
+                                loaded_model = None;
+                                let _ = reply.send(format!("Ошибка запуска модели: {error:#}"));
+                                last_activity = Instant::now();
+                                continue;
+                            }
+                        }
+                    }
+
+                    let answer = match engine.ask(&prompt) {
+                        Ok(answer) => answer,
+                        Err(error) => {
+                            engine.stop();
+                            loaded_model = None;
+                            format!("Ошибка генерации: {error:#}")
+                        }
+                    };
+                    last_activity = Instant::now();
+                    let _ = reply.send(answer);
+                }
+            }
+        }
+
+        engine.stop();
+    });
+    tx
+}
 
 pub struct LocalEngine {
     child: Option<Child>,
@@ -17,6 +82,17 @@ pub struct LocalEngine {
 impl LocalEngine {
     pub fn new() -> Self {
         Self { child: None, base: "http://127.0.0.1:9931".into() }
+    }
+
+    pub fn is_running(&mut self) -> bool {
+        let running = self.child.as_mut()
+            .and_then(|child| child.try_wait().ok())
+            .map(|status| status.is_none())
+            .unwrap_or(false);
+        if !running {
+            self.stop();
+        }
+        running
     }
 
     pub fn start(&mut self, runtime: &Path, model: &Path) -> Result<()> {
