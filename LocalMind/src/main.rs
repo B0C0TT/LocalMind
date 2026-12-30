@@ -3,6 +3,7 @@ mod catalog;
 mod chat;
 mod database;
 mod hardware;
+mod localization;
 mod models;
 
 fn main() -> eframe::Result<()> {
@@ -13,6 +14,10 @@ fn main() -> eframe::Result<()> {
             .with_min_inner_size([900.0, 600.0]),
         ..Default::default()
     };
-    eframe::run_native("LocalMind", options,
-        Box::new(|cc| Ok(Box::new(app::LocalMindApp::new(cc)))))
+
+    eframe::run_native(
+        "LocalMind",
+        options,
+        Box::new(|cc| Ok(Box::new(app::LocalMindApp::new(cc)))),
+    )
 }
