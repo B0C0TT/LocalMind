@@ -1,4 +1,4 @@
-use crate::{catalog::{load_catalog,ModelFamily,ModelVariant},chat::LocalEngine,
+use crate::{catalog::{load_catalog,ModelFamily,ModelVariant},
  database::{Chat,Database,Message},hardware::{inspect,HardwareReport},chat::{spawn_engine_worker,EngineCommand},
  models::{download_model,DownloadEvent}};
 use eframe::egui;
