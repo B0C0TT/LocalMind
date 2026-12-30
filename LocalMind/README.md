@@ -1,41 +1,38 @@
-# LocalMind — source prototype 0.1
+# LocalMind
 
-Rust + egui desktop AI hub for Windows 10/11.
+Windows 10/11 desktop application for running GGUF language models locally.
 
-## Included in this prototype
-- Native desktop shell and left navigation.
-- SQLite chat history, create and delete chats.
-- Extensible JSON model catalogue.
-- Direct GGUF download with HTTP Range resume when supported.
-- Model deletion.
-- Basic CPU/RAM/free-disk inspection.
-- Dark/light theme toggle.
-- Initial llama.cpp local inference integration.
+## Current prototype features
+- Native Rust + egui desktop interface.
+- Separate PC tester page.
+- SQLite chat history.
+- JSON model catalogue with lightweight Qwen3 variants for low-memory computers.
+- Resumable model downloads when the server supports HTTP Range.
+- Hardware inspection, including available system RAM and NVIDIA VRAM.
+- Adaptive llama.cpp launch settings: automatic GPU fitting, reduced batch sizes, one inference slot, and conservative CPU context sizing.
+- NVIDIA CUDA backend with automatic CPU fallback.
+- Dark/light theme.
 
-## Not a finished standalone EXE
-This archive contains source code. The current build environment has no Rust
-Windows toolchain, so a Windows binary could not be compiled or tested here.
-The archive also does not contain llama.cpp third-party executable binaries.
+## Build a complete Windows package
 
-## Build
-On Windows 10/11 install Rust stable with the MSVC toolchain and Visual Studio
-C++ Build Tools, then run `cargo build --release`.
+On Windows 10/11, install Rust stable with the MSVC toolchain, Visual Studio C++ Build Tools, and the Windows SDK.
 
-Put the official `llama-server.exe` and its required DLLs in `runtime`.
-Then run `cargo run --release`.
+Run from the LocalMind project folder:
 
-## Model catalogue
-Edit `catalog/models.json` to add new models. Verify the publisher, exact file,
-GGUF compatibility and license before adding a direct download URL.
+```powershell
+.\scripts\build-windows.ps1
+```
+
+The build script downloads the official llama.cpp Windows x64 CPU and CUDA 12.4 runtime archives, verifies their SHA-256 hashes, and extracts them into `runtime\cpu` and `runtime\cuda`. It then creates `dist\LocalMind` with the executable, model catalogue, and both inference backends.
+
+The generated package is self-contained: the end user does not need to download llama.cpp or CUDA runtime ZIPs separately. On NVIDIA systems LocalMind tries CUDA first; if that backend cannot start, it retries with the CPU backend.
+
+The repository does not store the large third-party runtime binaries in Git. They are assembled into the distributable package by the verified preparation script.
+
+## Models
+
+The catalogue is in `catalog/models.json`. It includes small Qwen3 0.6B and 1.7B options, a balanced 4B option, and the larger 8B model. Model files are downloaded separately into the user's LocalMind data folder.
 
 ## Data
-SQLite and downloaded models are stored under `%LOCALAPPDATA%\\LocalMind`.
 
-
-## Важный статус сборки
-
-Этот архив содержит исходный прототип, а не готовый EXE. В текущем архиве нет `llama-server.exe` и его DLL: их нужно отдельно поместить в `runtime` перед упаковкой, иначе интерфейс запустится, но генерация ответов работать не будет.
-
-Скрипт `scripts/build-windows.ps1` собирает Windows x64 MSVC-версию и формирует папку `dist/LocalMind` с сохранением структуры `catalog` и `runtime`. Пути к каталогу и runtime определяются относительно папки приложения (с резервным вариантом для запуска из корня проекта).
-
-Сборка должна выполняться в Windows 10/11 с Rust stable, MSVC Build Tools и Windows SDK. В этой среде сборка не была выполнена и не прошла проверку `cargo check`.
+Chat history and downloaded models are stored under `%LOCALAPPDATA%\LocalMind`.
