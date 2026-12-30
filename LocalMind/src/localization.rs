@@ -56,10 +56,10 @@ impl Language {
             (Self::English, "create_chat_hint") => "Create a chat and choose an installed model.",
             (Self::Russian, "model_label") => "Модель",
             (Self::English, "model_label") => "Model",
+            (Self::Russian, "you") => "Вы",
+            (Self::English, "you") => "You",
             (Self::Russian, "catalog_description") => "Выберите модель. Перед загрузкой LocalMind проверит SHA-256 файла.",
             (Self::English, "catalog_description") => "Choose a model. LocalMind verifies the file's SHA-256 checksum after download.",
-            (Self::Russian, "quantization") => "Квантизация",
-            (Self::English, "quantization") => "Quantization",
             (Self::Russian, "ram_min") => "ОЗУ от",
             (Self::English, "ram_min") => "RAM from",
             (Self::Russian, "vram_guide") => "Ориентир VRAM",
@@ -169,7 +169,10 @@ fn default_dark() -> bool {
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { language: Language::Russian, dark: true }
+        Self {
+            language: Language::Russian,
+            dark: true,
+        }
     }
 }
 
@@ -191,5 +194,41 @@ impl AppSettings {
         use std::io::Write;
         file.write_all(&bytes)?;
         file.sync_all()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_round_trip_preserves_language_and_theme() {
+        let path = std::env::temp_dir().join(format!(
+            "localmind-settings-test-{}.json",
+            std::process::id()
+        ));
+        let expected = AppSettings {
+            language: Language::English,
+            dark: false,
+        };
+
+        expected.save(&path).expect("settings should save");
+        let actual = AppSettings::load(&path);
+
+        assert_eq!(actual.language, expected.language);
+        assert_eq!(actual.dark, expected.dark);
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn russian_and_english_have_distinct_ui_labels() {
+        assert_ne!(
+            Language::Russian.text("nav_catalog"),
+            Language::English.text("nav_catalog")
+        );
+        assert_ne!(
+            Language::Russian.text("compat_partial_cpu"),
+            Language::English.text("compat_partial_cpu")
+        );
     }
 }
