@@ -898,11 +898,11 @@ impl LocalMindApp {
     }
 
 
-    fn clear_local_memory(&mut self) {
+    fn clear_local_memory(&mut self) -> bool {
         if let Some(database) = &self.db {
             if let Err(error) = database.clear_memory() {
-                self.notice = format!("Could not clear memory: {error}");
-                return;
+                self.notice = format!("Не удалось очистить историю: {error}");
+                return false;
             }
         }
         self.chats.clear();
@@ -911,10 +911,14 @@ impl LocalMindApp {
         self.notice = if self.language == Language::Russian {
             "Память чатов очищена. Модели и настройки сохранены.".into()
         } else { "Chat memory cleared. Models and settings were preserved.".into() };
+        true
     }
 
     fn clear_everything_except_app_settings(&mut self) {
-        self.clear_local_memory();
+        // Never delete model files if the chat database could not be cleared.
+        if !self.clear_local_memory() {
+            return;
+        }
         match std::fs::remove_dir_all(&self.model_dir) {
             Ok(()) => {
                 if let Err(error) = std::fs::create_dir_all(&self.model_dir) {
