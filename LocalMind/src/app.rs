@@ -891,3 +891,18 @@ impl LocalMindApp {
         ui.add_space(10.0);
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn embedded_team_logos_are_valid_png_images() {
+        let light = image::load_from_memory(include_bytes!("../assets/k-and-m-light.png"))
+            .expect("light-theme K and M logo should be a valid image");
+        let dark = image::load_from_memory(include_bytes!("../assets/k-and-m-dark.png"))
+            .expect("dark-theme K and M logo should be a valid image");
+
+        assert_eq!(light.dimensions(), (256, 256));
+        assert_eq!(dark.dimensions(), (256, 256));
+    }
+}
