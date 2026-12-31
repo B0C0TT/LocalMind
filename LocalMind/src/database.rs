@@ -42,6 +42,10 @@ impl Database {
         self.conn.execute("DELETE FROM messages WHERE chat_id=?1",[id])?;
         self.conn.execute("DELETE FROM chats WHERE id=?1",[id])?; Ok(())
     }
+    pub fn clear_memory(&self) -> Result<()> {
+        self.conn.execute_batch("DELETE FROM messages; DELETE FROM chats;")?;
+        Ok(())
+    }
     pub fn messages(&self,id:&str)->Result<Vec<Message>> {
         let mut s=self.conn.prepare("SELECT role,content FROM messages WHERE chat_id=?1 ORDER BY id")?;
         let rows=s.query_map([id],|r|Ok(Message{role:r.get(0)?,content:r.get(1)?}))?;

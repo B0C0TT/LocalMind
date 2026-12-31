@@ -98,6 +98,8 @@ pub struct LocalMindApp {
     engine_tx: Sender<EngineCommand>,
     logo_dark: Option<egui::TextureHandle>,
     logo_light: Option<egui::TextureHandle>,
+    show_clear_dialog: bool,
+    confirm_clear_all: bool,
 }
 
 impl LocalMindApp {
@@ -230,6 +232,8 @@ impl LocalMindApp {
             engine_tx,
             logo_dark,
             logo_light,
+            show_clear_dialog: false,
+            confirm_clear_all: false,
         };
 
         app.apply_theme(&cc.egui_ctx);
@@ -588,6 +592,47 @@ impl eframe::App for LocalMindApp {
             Page::Settings => self.settings_page(ui, ctx),
         });
 
+
+        if self.show_clear_dialog {
+            let mut open = true;
+            egui::Window::new(if self.language == Language::Russian { "Очистка LocalMind" } else { "Clear LocalMind" })
+                .open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+                    ui.label(if self.language == Language::Russian { "Выберите, какие данные удалить:" } else { "Choose which data to delete:" });
+                    ui.add_space(8.0);
+                    if ui.button(if self.language == Language::Russian { "Очистить всё (включая модели)" } else { "Clear everything (including models)" }).clicked() {
+                        self.confirm_clear_all = true;
+                    }
+                    if ui.button(if self.language == Language::Russian { "Очистить только память" } else { "Clear memory only" }).clicked() {
+                        self.clear_local_memory();
+                        self.show_clear_dialog = false;
+                    }
+                    if ui.button(if self.language == Language::Russian { "Отмена" } else { "Cancel" }).clicked() {
+                        self.show_clear_dialog = false;
+                    }
+                });
+            if !open { self.show_clear_dialog = false; }
+        }
+        if self.confirm_clear_all {
+            let mut open = true;
+            egui::Window::new(if self.language == Language::Russian { "Подтверждение очистки" } else { "Confirm cleanup" })
+                .open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+                    ui.colored_label(egui::Color32::RED, if self.language == Language::Russian {
+                        "Все скачанные модели будут удалены без возможности восстановления."
+                    } else { "All downloaded models will be permanently deleted." });
+                    ui.horizontal(|ui| {
+                        if ui.button(if self.language == Language::Russian { "Удалить модели и память" } else { "Delete models and memory" }).clicked() {
+                            self.clear_everything_except_app_settings();
+                            self.confirm_clear_all = false;
+                            self.show_clear_dialog = false;
+                        }
+                        if ui.button(if self.language == Language::Russian { "Отмена" } else { "Cancel" }).clicked() {
+                            self.confirm_clear_all = false;
+                        }
+                    });
+                });
+            if !open { self.confirm_clear_all = false; }
+        }
+
         if self.show_new {
             let mut open = true;
             egui::Window::new(self.tr("new_chat"))
@@ -852,6 +897,44 @@ impl LocalMindApp {
         }
     }
 
+
+    fn clear_local_memory(&mut self) {
+        if let Some(database) = &self.db {
+            if let Err(error) = database.clear_memory() {
+                self.notice = format!("Could not clear memory: {error}");
+                return;
+            }
+        }
+        self.chats.clear();
+        self.messages.clear();
+        self.selected = None;
+        self.notice = if self.language == Language::Russian {
+            "Память чатов очищена. Модели и настройки сохранены.".into()
+        } else { "Chat memory cleared. Models and settings were preserved.".into() };
+    }
+
+    fn clear_everything_except_app_settings(&mut self) {
+        self.clear_local_memory();
+        match std::fs::remove_dir_all(&self.model_dir) {
+            Ok(()) => {
+                if let Err(error) = std::fs::create_dir_all(&self.model_dir) {
+                    self.notice = format!("Could not recreate model folder: {error}");
+                    return;
+                }
+                self.notice = if self.language == Language::Russian {
+                    "Модели и память удалены. Настройки LocalMind сохранены.".into()
+                } else { "Models and memory deleted. LocalMind settings were preserved.".into() };
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let _ = std::fs::create_dir_all(&self.model_dir);
+                self.notice = if self.language == Language::Russian {
+                    "Модели и память очищены. Настройки LocalMind сохранены.".into()
+                } else { "Models and memory cleared. LocalMind settings were preserved.".into() };
+            }
+            Err(error) => self.notice = format!("Could not remove models: {error}"),
+        }
+    }
+
     fn settings_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         ui.heading(self.tr("settings_title"));
 
@@ -919,6 +1002,16 @@ impl LocalMindApp {
             ui.small(self.tr("team_subtitle"));
         });
         ui.add_space(10.0);
+        ui.separator();
+        ui.add_space(8.0);
+        ui.vertical_centered(|ui| {
+            let label = if self.language == Language::Russian { "Очистить" } else { "Clear" };
+            if ui.add_sized([180.0, 38.0], egui::Button::new(
+                egui::RichText::new(label).color(egui::Color32::WHITE)
+            ).fill(egui::Color32::from_rgb(180, 35, 35))).clicked() {
+                self.show_clear_dialog = true;
+            }
+        });
     }
 }
 
