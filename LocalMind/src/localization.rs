@@ -1079,14 +1079,14 @@ pub struct AppSettings {
 }
 
 fn default_dark() -> bool {
-    true
+    false
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
             language: Language::Russian,
-            dark: true,
+            dark: false,
         }
     }
 }

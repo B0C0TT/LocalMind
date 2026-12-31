@@ -13,6 +13,27 @@ use std::{
 };
 use uuid::Uuid;
 
+fn play_notification_sound() {
+    // Play the bundled MP3 on a background thread so opening the audio
+    // device never blocks the interface. Audio errors are intentionally silent.
+    std::thread::spawn(|| {
+        let Ok(stream) = rodio::OutputStreamBuilder::open_default_stream() else {
+            return;
+        };
+
+        let sound = include_bytes!("../assets/hort_pop_message_001_53925.mp3");
+        let cursor = std::io::Cursor::new(sound.as_slice());
+        let Ok(decoder) = rodio::Decoder::try_from(cursor) else {
+            return;
+        };
+
+        let sink = rodio::Sink::connect_new(stream.mixer());
+        sink.set_volume(0.7);
+        sink.append(decoder);
+        sink.sleep_until_end();
+    });
+}
+
 fn app_root() -> PathBuf {
     let exe_dir = std::env::current_exe()
         .ok()
@@ -196,7 +217,7 @@ impl LocalMindApp {
             show_new: false,
             hardware: None,
             hardware_rx: Some(hardware_rx),
-            dark: settings.dark,
+            dark: false, // Always start in the light theme; it can be changed after launch.
             language: settings.language,
             settings_path,
             model_dir,
@@ -404,6 +425,15 @@ impl eframe::App for LocalMindApp {
         }
 
         if let Some((id, engine_reply)) = finished_reply {
+            let is_new_answer = matches!(&engine_reply, EngineReply::Answer(_));
+            let chat_is_visible = self.page == Page::Chats
+                && self.selected.as_deref() == Some(id.as_str())
+                && ctx.input(|input| input.focused);
+
+            if is_new_answer && !chat_is_visible {
+                play_notification_sound();
+            }
+
             let answer = match engine_reply {
                 EngineReply::Answer(answer) => answer,
                 EngineReply::StartError(details) => {

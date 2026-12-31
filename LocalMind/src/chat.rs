@@ -11,6 +11,16 @@ use std::{
 };
 use sysinfo::System;
 
+#[cfg(windows)]
+fn hide_console(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn hide_console(_command: &mut Command) {}
+
 #[derive(Debug)]
 pub enum EngineReply {
     Answer(String),
@@ -138,8 +148,10 @@ impl LocalEngine {
     pub fn start(&mut self, runtime: &Path, model: &Path) -> Result<()> {
         self.stop();
 
-        let has_nvidia = Command::new("nvidia-smi")
-            .arg("-L")
+        let mut nvidia_check = Command::new("nvidia-smi");
+        nvidia_check.arg("-L");
+        hide_console(&mut nvidia_check);
+        let has_nvidia = nvidia_check
             .output()
             .map(|output| output.status.success())
             .unwrap_or(false);
@@ -239,6 +251,7 @@ impl LocalEngine {
         self.base = format!("http://127.0.0.1:{port}");
 
         let mut command = Command::new(exe);
+        hide_console(&mut command);
         command
             .arg("-m").arg(model)
             .arg("--host").arg("127.0.0.1")
