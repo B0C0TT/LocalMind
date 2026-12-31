@@ -80,7 +80,76 @@ pub struct LocalMindApp {
 }
 
 impl LocalMindApp {
+    fn install_system_font_fallbacks(ctx: &egui::Context) {
+        // Windows often installs CJK and Indic fonts as optional language
+        // components. Register available TTF/OTF files as fallback glyph
+        // sources so translated labels do not turn into empty squares.
+        let mut roots = Vec::new();
+        if let Some(windows) = std::env::var_os("WINDIR") {
+            roots.push(PathBuf::from(windows).join("Fonts"));
+        }
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            roots.push(PathBuf::from(local).join("Microsoft/Windows/Fonts"));
+        }
+
+        let font_candidates: [(&str, &[&str]); 5] = [
+            ("localmind_cjk_sc", &[
+                "NotoSansSC-Regular.ttf", "NotoSansSC-VF.ttf",
+                "msyh.ttf", "Deng.ttf",
+            ]),
+            ("localmind_cjk_jp", &[
+                "NotoSansJP-Regular.ttf", "NotoSansJP-VF.ttf",
+                "YuGothR.ttf", "meiryo.ttf",
+            ]),
+            ("localmind_cjk_kr", &[
+                "NotoSansKR-Regular.ttf", "NotoSansKR-VF.ttf",
+                "malgun.ttf",
+            ]),
+            ("localmind_devanagari", &[
+                "NotoSansDevanagari-Regular.ttf",
+                "NotoSansDevanagariUI-Regular.ttf", "Nirmala.ttf",
+            ]),
+            ("localmind_thai", &[
+                "NotoSansThai-Regular.ttf", "LeelawUI.ttf",
+            ]),
+        ];
+
+        let mut definitions = egui::FontDefinitions::default();
+        let mut loaded_names = Vec::new();
+
+        for (font_name, candidates) in font_candidates {
+            let mut font_bytes = None;
+
+            'roots: for root in &roots {
+                for candidate in candidates {
+                    let path = root.join(candidate);
+                    if let Ok(bytes) = std::fs::read(&path) {
+                        font_bytes = Some(bytes);
+                        break 'roots;
+                    }
+                }
+            }
+
+            if let Some(bytes) = font_bytes {
+                definitions.font_data.insert(
+                    font_name.to_owned(),
+                    egui::FontData::from_owned(bytes).into(),
+                );
+                loaded_names.push(font_name.to_owned());
+            }
+        }
+
+        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            if let Some(fallbacks) = definitions.families.get_mut(&family) {
+                fallbacks.extend(loaded_names.iter().cloned());
+            }
+        }
+
+        ctx.set_fonts(definitions);
+    }
+
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        Self::install_system_font_fallbacks(&cc.egui_ctx);
         let data = dirs::data_local_dir()
             .unwrap_or_else(|| PathBuf::from("."))
             .join("LocalMind");
