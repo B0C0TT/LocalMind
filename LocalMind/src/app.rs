@@ -75,6 +75,8 @@ pub struct LocalMindApp {
     notice: String,
     pending_reply: Option<(Receiver<EngineReply>, String)>,
     engine_tx: Sender<EngineCommand>,
+    logo_dark: Option<egui::TextureHandle>,
+    logo_light: Option<egui::TextureHandle>,
 }
 
 impl LocalMindApp {
@@ -93,6 +95,18 @@ impl LocalMindApp {
         let model_dir = data.join("models");
         let _ = std::fs::create_dir_all(&model_dir);
         let engine_tx = spawn_engine_worker();
+        let logo_dark = Self::load_team_logo(
+            &cc.egui_ctx,
+            "k-and-m-dark-logo",
+            include_bytes!("../assets/k-and-m-dark.png"),
+            [0, 0, 0],
+        );
+        let logo_light = Self::load_team_logo(
+            &cc.egui_ctx,
+            "k-and-m-light-logo",
+            include_bytes!("../assets/k-and-m-light.png"),
+            [255, 255, 255],
+        );
 
         // Start on the PC tester and inspect hardware in the background so
         // startup remains responsive on low-end computers.
@@ -124,10 +138,37 @@ impl LocalMindApp {
             notice: String::new(),
             pending_reply: None,
             engine_tx,
+            logo_dark,
+            logo_light,
         };
 
         app.apply_theme(&cc.egui_ctx);
         app
+    }
+
+    fn load_team_logo(
+        ctx: &egui::Context,
+        name: &str,
+        bytes: &[u8],
+        background: [u8; 3],
+    ) -> Option<egui::TextureHandle> {
+        let mut rgba = image::load_from_memory(bytes).ok()?.into_rgba8();
+
+        // The supplied artwork has a solid theme-colored background. Make
+        // only that exact background transparent so the logo blends into
+        // egui's current panel color without altering its pixel-art edges.
+        for pixel in rgba.pixels_mut() {
+            if pixel[0] == background[0]
+                && pixel[1] == background[1]
+                && pixel[2] == background[2]
+            {
+                pixel[3] = 0;
+            }
+        }
+
+        let size = [rgba.width() as usize, rgba.height() as usize];
+        let image = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
+        Some(ctx.load_texture(name, image, egui::TextureOptions::NEAREST))
     }
 
     fn tr(&self, key: &str) -> &'static str {
@@ -730,16 +771,13 @@ impl LocalMindApp {
             egui::ComboBox::from_id_salt("language")
                 .selected_text(self.language.label())
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(
-                        &mut self.language,
-                        Language::Russian,
-                        Language::Russian.label(),
-                    );
-                    ui.selectable_value(
-                        &mut self.language,
-                        Language::English,
-                        Language::English.label(),
-                    );
+                    for language in Language::ALL {
+                        ui.selectable_value(
+                            &mut self.language,
+                            language,
+                            language.label(),
+                        );
+                    }
                 });
         });
 
@@ -760,5 +798,27 @@ impl LocalMindApp {
             self.model_dir.display()
         ));
         ui.label(self.tr("history_location"));
+
+        ui.separator();
+        ui.add_space(12.0);
+        ui.vertical_centered(|ui| {
+            let logo = if self.dark {
+                self.logo_dark.as_ref()
+            } else {
+                self.logo_light.as_ref()
+            };
+
+            if let Some(texture) = logo {
+                ui.add(egui::Image::new((
+                    texture.id(),
+                    egui::vec2(128.0, 128.0),
+                )));
+            }
+
+            ui.add_space(4.0);
+            ui.label(egui::RichText::new(self.tr("team_signature")).strong());
+            ui.small(self.tr("team_subtitle"));
+        });
+        ui.add_space(10.0);
     }
 }
