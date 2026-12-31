@@ -228,7 +228,7 @@ impl LocalMindApp {
             show_new: false,
             hardware: None,
             hardware_rx: Some(hardware_rx),
-            dark: false, // Always start in the light theme; it can be changed after launch.
+            dark: settings.dark,
             language: settings.language,
             settings_path,
             model_dir,
@@ -805,7 +805,17 @@ impl LocalMindApp {
                 ui.separator();
             }
 
+            // Reserve enough room for the attachment controls, previews, and
+            // message editor before laying out the history. Without this cap,
+            // a long conversation can push the composer below the window.
+            let composer_reserved_height = 28.0
+                + 60.0
+                + if self.draft_attachments.is_empty() { 0.0 } else { 122.0 }
+                + 36.0;
+            let history_max_height = (ui.available_height() - composer_reserved_height).max(64.0);
+
             egui::ScrollArea::vertical()
+                .max_height(history_max_height)
                 .stick_to_bottom(true)
                 .show(ui, |ui| {
                     for message in &self.messages {
