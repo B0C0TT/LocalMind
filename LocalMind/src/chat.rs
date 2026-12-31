@@ -180,8 +180,11 @@ fn prepare_attachments(prompt: &str, attachments: &[Attachment]) -> Result<(Stri
         if attachment.kind == "image" {
             let bytes = fs::read(&path)?;
             ensure!(bytes.len() as u64 <= MAX_IMAGE_BYTES, "Image is larger than 15 MB");
-            let (width, height) = image::image_dimensions(&bytes)
-                .with_context(|| format!("Unsupported or damaged image: {}", attachment.file_name))?;
+            let (width, height) = image::ImageReader::new(Cursor::new(&bytes))
+                .with_guessed_format()
+                .context("Could not identify the attached image format")?
+                .into_dimensions()
+                .context("Could not read image dimensions")?;
             ensure!(width <= 12_000 && height <= 12_000, "Image dimensions are too large");
             let decoded = image::load_from_memory(&bytes)?;
             let resized = if width > MAX_IMAGE_EDGE || height > MAX_IMAGE_EDGE {
