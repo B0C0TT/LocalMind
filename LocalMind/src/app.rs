@@ -399,7 +399,7 @@ impl LocalMindApp {
         };
 
         let model_path = self.model_dir.join(&model.filename);
-        if !model_path.exists() {
+        if !crate::models::is_model_file_ready(&model_path) {
             self.notice = self.tr("download_model_first").to_owned();
             return;
         }
@@ -756,7 +756,7 @@ impl eframe::App for LocalMindApp {
 
                     let available: Vec<ModelVariant> = self.catalog.iter()
                         .flat_map(|family| family.variants.iter())
-                        .filter(|model| self.model_dir.join(&model.filename).exists())
+                        .filter(|model| crate::models::is_model_file_ready(&self.model_dir.join(&model.filename)))
                         .cloned()
                         .collect();
 
@@ -914,7 +914,7 @@ impl LocalMindApp {
 
                     for model in family.variants {
                         let path = self.model_dir.join(&model.filename);
-                        let installed = path.exists();
+                        let installed = crate::models::is_model_file_ready(&path);
                         let can_download = self.download_rx.is_none();
                         let notes = if self.language == Language::Russian {
                             model.notes.clone()
