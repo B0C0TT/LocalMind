@@ -44,7 +44,7 @@ impl Language {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Russian => "Russian",
+            Self::Russian => "Русский",
             Self::English => "English",
             Self::SimplifiedChinese => "简体中文",
             Self::Japanese => "日本語",
@@ -1152,6 +1152,7 @@ mod tests {
     #[test]
     fn default_language_remains_russian_for_existing_users() {
         assert_eq!(Language::default(), Language::Russian);
+        assert_eq!(Language::Russian.label(), "Русский");
         assert_eq!(Language::Russian.text("nav_chats"), "Чаты");
         assert_eq!(Language::English.text("nav_chats"), "Chats");
     }
