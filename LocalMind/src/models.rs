@@ -19,7 +19,9 @@ pub enum DownloadEvent {
 
 fn sha256_reader<R: Read>(mut reader: R) -> anyhow::Result<String> {
     let mut hasher = Sha256::new();
-    let mut buffer = [0_u8; 1024 * 1024];
+    // Large I/O buffers belong on the heap: Windows worker/test threads have
+    // relatively small default stacks, and nested 1 MB stack frames can overflow.
+    let mut buffer = vec![0_u8; 1024 * 1024];
 
     loop {
         let read = reader.read(&mut buffer)?;
@@ -175,7 +177,8 @@ fn download_model_inner(
 
     let mut done = if append { existing } else { 0 };
     let mut last_reported = done;
-    let mut buffer = [0_u8; 1024 * 1024];
+    // Keep the 1 MB streaming buffer off the worker thread's stack.
+    let mut buffer = vec![0_u8; 1024 * 1024];
 
     loop {
         let read = response.read(&mut buffer)?;
