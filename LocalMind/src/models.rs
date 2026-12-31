@@ -104,7 +104,6 @@ fn download_model_inner(
     if target.is_file() {
         let existing_sha = sha256_file(&target)?;
         if existing_sha.eq_ignore_ascii_case(&model.sha256) {
-            let _ = tx.send(DownloadEvent::Finished(target.clone()));
             return Ok(target);
         }
         append_download_log(folder, &format!(
@@ -249,7 +248,11 @@ pub fn download_model(model: ModelVariant, folder: PathBuf, tx: Sender<DownloadE
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Cursor;
+    use std::{
+        io::{Cursor, Read as _, Write as _},
+        net::TcpListener,
+        thread::JoinHandle,
+    };
 
     #[test]
     fn sha256_reader_matches_known_digest() {
@@ -266,5 +269,140 @@ mod tests {
         assert!(!content_range_starts_at(Some("bytes 99-199/1000"), 100));
         assert!(!content_range_starts_at(None, 100));
         assert!(!content_range_starts_at(Some("items 100-199/1000"), 100));
+    }
+
+    fn temporary_folder(label: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "localmind-{label}-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&path).expect("temporary folder should be created");
+        path
+    }
+
+    fn test_model(url: String, data: &[u8]) -> ModelVariant {
+        ModelVariant {
+            id: "test-model".into(),
+            display_name: "Test model".into(),
+            filename: "test-model.gguf".into(),
+            url,
+            format: "GGUF".into(),
+            quantization: "Q4_K_M".into(),
+            size_gb: data.len() as f32 / 1_000_000_000.0,
+            min_ram_gb: 1.0,
+            min_vram_gb: 1.0,
+            context: 1024,
+            license: "test".into(),
+            official_repository: "https://huggingface.co/test/model".into(),
+            notes: "test".into(),
+            notes_en: "test".into(),
+            sha256: format!("{:x}", Sha256::digest(data)),
+            mmproj: None,
+        }
+    }
+
+    fn mock_http_server(data: Vec<u8>, range_start: Option<usize>) -> (String, JoinHandle<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("local test server should bind");
+        let address = listener.local_addr().expect("local server address");
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("client should connect");
+            let mut request = Vec::new();
+            let mut byte = [0_u8; 1];
+            while !request.ends_with(b"\r\n\r\n") {
+                if stream.read(&mut byte).expect("request read") == 0 { break; }
+                request.push(byte[0]);
+                if request.len() > 16 * 1024 { break; }
+            }
+            let request_text = String::from_utf8_lossy(&request).to_string();
+            let (status, body, range_header) = if let Some(start) = range_start {
+                let body = data[start..].to_vec();
+                let end = data.len().saturating_sub(1);
+                (
+                    "206 Partial Content",
+                    body,
+                    format!("Content-Range: bytes {start}-{end}/{}\r\n", data.len()),
+                )
+            } else {
+                ("200 OK", data.clone(), String::new())
+            };
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\n{range_header}Connection: close\r\n\r\n",
+                body.len()
+            ).expect("response headers");
+            stream.write_all(&body).expect("response body");
+            request_text
+        });
+        (format!("http://{address}/model.gguf"), handle)
+    }
+
+    #[test]
+    fn completes_a_model_download_and_verifies_its_checksum() {
+        let bytes = b"GGUF-local-model-test-payload".to_vec();
+        let (url, server) = mock_http_server(bytes.clone(), None);
+        let folder = temporary_folder("download");
+        let model = test_model(url, &bytes);
+        let (tx, _rx) = std::sync::mpsc::channel();
+
+        let path = download_model_inner(&model, &folder, &tx)
+            .expect("valid HTTP model download should succeed");
+        server.join().expect("test server should finish");
+
+        assert_eq!(std::fs::read(&path).expect("downloaded file"), bytes);
+        assert!(!folder.join("test-model.gguf.part").exists());
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn resumes_a_partial_model_download_from_the_saved_offset() {
+        let bytes = b"GGUF-resumable-model-payload".to_vec();
+        let split = 8;
+        let (url, server) = mock_http_server(bytes.clone(), Some(split));
+        let folder = temporary_folder("resume");
+        std::fs::write(folder.join("test-model.gguf.part"), &bytes[..split])
+            .expect("partial file should be written");
+        let model = test_model(url, &bytes);
+        let (tx, _rx) = std::sync::mpsc::channel();
+
+        let path = download_model_inner(&model, &folder, &tx)
+            .expect("resumed HTTP download should succeed");
+        let request = server.join().expect("test server should finish");
+
+        assert!(request.to_ascii_lowercase().contains(&format!("range: bytes={split}-")));
+        assert_eq!(std::fs::read(&path).expect("resumed file"), bytes);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn reuses_an_existing_file_only_when_its_checksum_matches() {
+        let bytes = b"GGUF-existing-complete-model".to_vec();
+        let folder = temporary_folder("existing");
+        let target = folder.join("test-model.gguf");
+        std::fs::write(&target, &bytes).expect("existing model should be written");
+        let model = test_model("http://127.0.0.1:1/unreachable".into(), &bytes);
+        let (tx, _rx) = std::sync::mpsc::channel();
+
+        let reused = download_model_inner(&model, &folder, &tx)
+            .expect("existing verified file should be reused");
+        assert_eq!(reused, target);
+        assert_eq!(std::fs::read(&reused).expect("existing model"), bytes);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn removes_a_bad_checksum_partial_file_instead_of_installing_it() {
+        let bytes = b"GGUF-correct-model-payload".to_vec();
+        let wrong_bytes = b"GGUF-wrong-model-payload".to_vec();
+        let (url, server) = mock_http_server(wrong_bytes, None);
+        let folder = temporary_folder("bad-checksum");
+        let mut model = test_model(url, &bytes);
+        model.sha256 = format!("{:x}", Sha256::digest(&bytes));
+        let (tx, _rx) = std::sync::mpsc::channel();
+
+        assert!(download_model_inner(&model, &folder, &tx).is_err());
+        server.join().expect("test server should finish");
+        assert!(!folder.join("test-model.gguf").exists());
+        assert!(!folder.join("test-model.gguf.part").exists());
+        let _ = std::fs::remove_dir_all(folder);
     }
 }
