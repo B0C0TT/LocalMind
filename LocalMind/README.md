@@ -7,7 +7,7 @@ LocalMind is a Windows 10/11 desktop application for running GGUF language model
 - Native Rust + egui desktop interface.
 - Separate PC tester page with estimated model compatibility.
 - SQLite chat history.
-- Russian and English interface localization. The selected language and theme are saved locally.
+- 13 interface languages: Russian, English, Simplified Chinese, Japanese, Korean, Hindi, Indonesian, Vietnamese, Thai, Spanish, Brazilian Portuguese, French, and German. The selected language and theme are saved locally.
 - Expanded GGUF model catalogue with compact, general-purpose, coding, reasoning, and larger options.
 - Resumable model downloads when the server supports HTTP Range.
 - SHA-256 verification after each model download.
@@ -15,6 +15,8 @@ LocalMind is a Windows 10/11 desktop application for running GGUF language model
 - Adaptive llama.cpp launch settings, automatic GPU fitting, reduced batch sizes, one inference slot, and conservative CPU context sizing.
 - NVIDIA CUDA backend with automatic CPU fallback.
 - Dark/light theme.
+- Theme-aware K and M team logo embedded in the application and displayed at the bottom of Settings.
+- Optional Windows font fallbacks for installed CJK, Devanagari, and Thai font files.
 
 ## Model catalogue
 
