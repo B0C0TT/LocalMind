@@ -22,6 +22,17 @@ pub struct ModelVariant {
     pub notes: String,
     pub notes_en: String,
     pub sha256: String,
+    /// Optional llama.cpp multimodal projector. Models without this field are text-only.
+    #[serde(default)]
+    pub mmproj: Option<MmprojAsset>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MmprojAsset {
+    pub filename: String,
+    pub url: String,
+    pub sha256: String,
+    pub size_gb: f32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -96,6 +107,33 @@ pub fn validate_catalog(families: &[ModelFamily]) -> anyhow::Result<()> {
                 "Model {} has invalid hardware requirements",
                 model.id
             );
+            if let Some(projector) = &model.mmproj {
+                anyhow::ensure!(
+                    !projector.filename.trim().is_empty()
+                        && !projector.filename.contains('/')
+                        && !projector.filename.contains('\\')
+                        && PathBuf::from(&projector.filename).file_name().and_then(|name| name.to_str())
+                            == Some(projector.filename.as_str())
+                        && projector.filename.to_ascii_lowercase().ends_with(".gguf")
+                        && filenames.insert(projector.filename.as_str()),
+                    "Invalid or duplicate mmproj filename for model {}: {}",
+                    model.id,
+                    projector.filename
+                );
+                anyhow::ensure!(
+                    projector.url.starts_with("https://huggingface.co/"),
+                    "Model {} mmproj must use an HTTPS Hugging Face URL",
+                    model.id
+                );
+                anyhow::ensure!(
+                    projector.sha256.len() == 64
+                        && projector.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+                        && projector.size_gb.is_finite()
+                        && projector.size_gb > 0.0,
+                    "Model {} has invalid mmproj metadata",
+                    model.id
+                );
+            }
             anyhow::ensure!(
                 !model.display_name.trim().is_empty()
                     && !model.notes.trim().is_empty()

@@ -180,8 +180,8 @@
       {
         "id": "gemma3-4b-q4km",
         "display_name": "Gemma 3 4B IT",
-        "filename": "google_gemma-3-4b-it-Q4_K_M.gguf",
-        "url": "https://huggingface.co/bartowski/google_gemma-3-4b-it-GGUF/resolve/main/google_gemma-3-4b-it-Q4_K_M.gguf",
+        "filename": "gemma-3-4b-it-Q4_K_M.gguf",
+        "url": "https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF/resolve/ab31416aceb30cd095cb34cc27eea120940964e4/gemma-3-4b-it-Q4_K_M.gguf",
         "format": "GGUF",
         "quantization": "Q4_K_M",
         "size_gb": 2.49,
@@ -189,10 +189,16 @@
         "min_vram_gb": 4,
         "context": 4096,
         "license": "Gemma Terms of Use",
-        "official_repository": "https://huggingface.co/bartowski/google_gemma-3-4b-it-GGUF",
-        "notes": "Универсальный вариант среднего размера. При 4 GB VRAM может использоваться частичная выгрузка на CPU.",
-        "notes_en": "A mid-sized general-purpose option. With 4 GB VRAM, partial CPU offloading may be needed.",
-        "sha256": "4996030242583a40aa151ff93f49ed787ac8c25e4120c3ae4588b2e2a7d1ae94"
+        "official_repository": "https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF",
+        "notes": "Универсальная модель среднего размера с поддержкой анализа изображений. Для фото требуется дополнительный мультимодальный компонент около 0,85 GB. Используются условия Gemma.",
+        "notes_en": "A mid-sized general-purpose model with image analysis support. Image input requires an additional 0.85 GB multimodal projector. Gemma terms apply.",
+        "sha256": "882e8d2db44dc554fb0ea5077cb7e4bc49e7342a1f0da57901c0802ea21a0863",
+        "mmproj": {
+          "filename": "gemma-3-4b-it-mmproj-f16.gguf",
+          "url": "https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF/resolve/ab31416aceb30cd095cb34cc27eea120940964e4/mmproj-model-f16.gguf",
+          "sha256": "8c0fb064b019a6972856aaae2c7e4792858af3ca4561be2dbf649123ba6c40cb",
+          "size_gb": 0.851
+        }
       }
     ]
   },

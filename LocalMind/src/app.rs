@@ -1,7 +1,7 @@
 use crate::{
     catalog::{load_catalog, ModelFamily, ModelVariant},
-    chat::{spawn_engine_worker, EngineCommand, EngineReply},
-    database::{Chat, Database, Message},
+    chat::{import_bytes, import_file, spawn_engine_worker, EngineCommand, EngineReply},
+    database::{Attachment, Chat, Database, Message},
     hardware::{inspect, HardwareReport},
     localization::{AppSettings, Language},
     models::{download_model, DownloadEvent},
@@ -73,6 +73,11 @@ enum DownloadStatus {
     Interrupted,
 }
 
+struct AttachmentDraft {
+    metadata: Attachment,
+    preview: Option<egui::TextureHandle>,
+}
+
 pub struct LocalMindApp {
     page: Page,
     db: Option<Database>,
@@ -89,6 +94,8 @@ pub struct LocalMindApp {
     language: Language,
     settings_path: PathBuf,
     model_dir: PathBuf,
+    attachment_dir: PathBuf,
+    draft_attachments: Vec<AttachmentDraft>,
     download_rx: Option<Receiver<DownloadEvent>>,
     download_status: DownloadStatus,
     download_done: u64,
@@ -186,6 +193,8 @@ impl LocalMindApp {
             .unwrap_or_default();
         let model_dir = data.join("models");
         let _ = std::fs::create_dir_all(&model_dir);
+        let attachment_dir = data.join("attachments");
+        let _ = std::fs::create_dir_all(&attachment_dir);
         let engine_tx = spawn_engine_worker();
         let logo_dark = Self::load_team_logo(
             &cc.egui_ctx,
@@ -223,6 +232,8 @@ impl LocalMindApp {
             language: settings.language,
             settings_path,
             model_dir,
+            attachment_dir,
+            draft_attachments: Vec::new(),
             download_rx: None,
             download_status: DownloadStatus::Idle,
             download_done: 0,
@@ -317,13 +328,58 @@ impl LocalMindApp {
         }
     }
 
+    fn add_attachment_path(&mut self, path: &std::path::Path, ctx: &egui::Context) {
+        if self.draft_attachments.len() >= 8 {
+            self.notice = if self.language == Language::Russian {
+                "Можно прикрепить не более 8 файлов.".into()
+            } else { "You can attach up to 8 files.".into() };
+            return;
+        }
+        match import_file(path, &self.attachment_dir) {
+            Ok(metadata) => self.add_imported_attachment(metadata, ctx),
+            Err(error) => self.notice = format!("{}: {error}", if self.language == Language::Russian { "Ошибка вложения" } else { "Attachment error" }),
+        }
+    }
+
+    fn add_attachment_bytes(&mut self, file_name: &str, bytes: &[u8], ctx: &egui::Context) {
+        if self.draft_attachments.len() >= 8 {
+            self.notice = if self.language == Language::Russian {
+                "Можно прикрепить не более 8 файлов.".into()
+            } else { "You can attach up to 8 files.".into() };
+            return;
+        }
+        match import_bytes(file_name, bytes, &self.attachment_dir) {
+            Ok(metadata) => self.add_imported_attachment(metadata, ctx),
+            Err(error) => self.notice = format!("{}: {error}", if self.language == Language::Russian { "Ошибка вложения" } else { "Attachment error" }),
+        }
+    }
+
+    fn add_imported_attachment(&mut self, metadata: Attachment, ctx: &egui::Context) {
+        let preview = if metadata.kind == "image" {
+            std::fs::read(&metadata.path).ok()
+                .and_then(|bytes| image::load_from_memory(&bytes).ok())
+                .map(|decoded| {
+                    let thumbnail = decoded.thumbnail(160, 120).to_rgba8();
+                    let size = [thumbnail.width() as usize, thumbnail.height() as usize];
+                    let color_image = egui::ColorImage::from_rgba_unmultiplied(size, thumbnail.as_raw());
+                    ctx.load_texture(
+                        format!("attachment-preview-{}", Uuid::new_v4()),
+                        color_image,
+                        egui::TextureOptions::LINEAR,
+                    )
+                })
+        } else { None };
+        self.draft_attachments.push(AttachmentDraft { metadata, preview });
+        self.notice.clear();
+    }
+
     fn send(&mut self) {
         if self.pending_reply.is_some() {
             return;
         }
 
         let prompt = self.input.trim().to_owned();
-        if prompt.is_empty() {
+        if prompt.is_empty() && self.draft_attachments.is_empty() {
             return;
         }
 
@@ -348,26 +404,65 @@ impl LocalMindApp {
             return;
         }
 
-        if let Some(database) = &self.db {
-            let _ = database.add_message(&id, "user", &prompt);
-        }
-        self.messages.push(Message {
-            role: "user".into(),
-            content: prompt.clone(),
-        });
-        self.input.clear();
+        let attachments: Vec<Attachment> = self.draft_attachments.iter()
+            .map(|item| item.metadata.clone())
+            .collect();
+        let has_images = attachments.iter().any(|attachment| attachment.kind == "image");
+        let mmproj_path = if has_images {
+            let Some(projector) = &model.mmproj else {
+                self.notice = if self.language == Language::Russian {
+                    "Эта модель не поддерживает анализ изображений. Выберите Gemma 3 4B IT."
+                } else { "This model cannot analyze images. Select Gemma 3 4B IT." }.to_owned();
+                return;
+            };
+            let path = self.model_dir.join(&projector.filename);
+            if !path.is_file() {
+                self.notice = if self.language == Language::Russian {
+                    "Сначала скачайте модуль Vision в каталоге моделей."
+                } else { "Download the Vision module from the model catalogue first." }.to_owned();
+                self.page = Page::Catalog;
+                return;
+            }
+            Some(path)
+        } else { None };
+
+        let outgoing_prompt = if prompt.is_empty() {
+            if self.language == Language::Russian { "Проанализируй прикреплённые файлы." } else { "Please analyze the attached files." }.to_owned()
+        } else { prompt.clone() };
 
         let (tx, rx) = mpsc::channel();
         let runtime = app_root().join("runtime");
         if self.engine_tx.send(EngineCommand::Ask {
             runtime,
             model: model_path,
-            prompt,
+            mmproj: mmproj_path,
+            prompt: outgoing_prompt,
+            attachments: attachments.clone(),
             reply: tx,
         }).is_err() {
             self.notice = self.tr("engine_closed").to_owned();
             return;
         }
+
+        let display_content = if prompt.is_empty() {
+            if self.language == Language::Russian { "Проанализируй прикреплённые файлы." } else { "Please analyze the attached files." }.to_owned()
+        } else { prompt };
+        if let Some(database) = &self.db {
+            if let Ok(message_id) = database.add_message(&id, "user", &display_content) {
+                for attachment in &attachments {
+                    if let Err(error) = database.add_attachment(message_id, attachment) {
+                        self.notice = format!("Attachment metadata could not be saved: {error}");
+                    }
+                }
+            }
+        }
+        self.messages.push(Message {
+            role: "user".into(),
+            content: display_content,
+            attachments,
+        });
+        self.draft_attachments.clear();
+        self.input.clear();
 
         self.pending_reply = Some((rx, id));
         self.notice = self.tr("request_sent").to_owned();
@@ -417,6 +512,15 @@ impl LocalMindApp {
 
 impl eframe::App for LocalMindApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let dropped_files = ctx.input(|input| input.raw.dropped_files.clone());
+        for dropped in dropped_files {
+            if let Some(path) = dropped.path {
+                self.add_attachment_path(&path, ctx);
+            } else if let Some(bytes) = dropped.bytes {
+                self.add_attachment_bytes(&dropped.name, &bytes, ctx);
+            }
+        }
+
         let mut finished_reply = None;
         let mut reply_disconnected = false;
 
@@ -454,6 +558,7 @@ impl eframe::App for LocalMindApp {
                 self.messages.push(Message {
                     role: "assistant".into(),
                     content: answer,
+                    attachments: Vec::new(),
                 });
             }
             self.pending_reply = None;
@@ -563,6 +668,11 @@ impl eframe::App for LocalMindApp {
                         }
                         if ui.small_button("×").clicked() {
                             if let Some(database) = &self.db {
+                                if let Ok(messages) = database.messages(&chat.id) {
+                                    for attachment in messages.into_iter().flat_map(|message| message.attachments) {
+                                        let _ = std::fs::remove_file(attachment.path);
+                                    }
+                                }
                                 let _ = database.delete_chat(&chat.id);
                             }
                             if self.selected.as_deref() == Some(&chat.id) {
@@ -706,26 +816,70 @@ impl LocalMindApp {
                                 "LocalMind AI"
                             });
                             ui.label(&message.content);
+                            for attachment in &message.attachments {
+                                let glyph = if attachment.kind == "image" { "🖼" } else if attachment.kind == "spreadsheet" { "📊" } else { "📄" };
+                                ui.small(format!("{glyph} {} • {}", attachment.file_name, attachment.mime_type));
+                            }
                         });
                     }
                 });
 
             ui.separator();
             ui.horizontal(|ui| {
+                let attach_label = if self.language == Language::Russian { "📎 Прикрепить файлы" } else { "📎 Attach files" };
+                if ui.button(attach_label).clicked() {
+                    let selected = rfd::FileDialog::new()
+                        .add_filter("Supported files", &["jpg", "jpeg", "png", "webp", "pdf", "docx", "txt", "xlsx", "csv"])
+                        .pick_files();
+                    if let Some(paths) = selected {
+                        for path in paths {
+                            self.add_attachment_path(&path, ui.ctx());
+                        }
+                    }
+                }
+                ui.small(if self.language == Language::Russian { "или перетащите файлы сюда" } else { "or drop files here" });
+            });
+
+            let mut remove_attachment = None;
+            if !self.draft_attachments.is_empty() {
+                egui::ScrollArea::horizontal().max_height(122.0).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        for (index, item) in self.draft_attachments.iter().enumerate() {
+                            ui.group(|ui| {
+                                ui.set_min_width(150.0);
+                                if let Some(preview) = &item.preview {
+                                    ui.add(egui::Image::new((preview.id(), egui::vec2(96.0, 64.0))));
+                                }
+                                ui.label(egui::RichText::new(&item.metadata.file_name).strong());
+                                let bytes = std::fs::metadata(&item.metadata.path)
+                                    .map(|meta| meta.len()).unwrap_or(0);
+                                ui.small(format!("{} • {:.0} KB", item.metadata.kind, bytes as f64 / 1024.0));
+                                if ui.small_button(if self.language == Language::Russian { "Убрать" } else { "Remove" }).clicked() {
+                                    remove_attachment = Some(index);
+                                }
+                            });
+                        }
+                    });
+                });
+            }
+            if let Some(index) = remove_attachment {
+                let item = self.draft_attachments.remove(index);
+                let _ = std::fs::remove_file(item.metadata.path);
+            }
+
+            ui.horizontal(|ui| {
                 let input_hint = self.tr("input_hint");
                 ui.add_sized(
                     [ui.available_width() - 90.0, 60.0],
-                    egui::TextEdit::multiline(&mut self.input)
-                        .hint_text(input_hint),
+                    egui::TextEdit::multiline(&mut self.input).hint_text(input_hint),
                 );
-                if ui.add_sized(
-                    [80.0, 60.0],
+                if ui.add_enabled(
+                    self.pending_reply.is_none(),
                     egui::Button::new(self.tr("send")),
                 ).clicked() {
                     self.send();
                 }
             });
-            ui.small(self.tr("attachments_soon"));
         } else {
             ui.vertical_centered(|ui| {
                 ui.add_space(130.0);
@@ -789,6 +943,9 @@ impl LocalMindApp {
                                     if let Err(error) = std::fs::remove_file(&path) {
                                         self.notice = format!("{}: {error}", self.tr("download_error"));
                                     }
+                                    if let Some(projector) = &model.mmproj {
+                                        let _ = std::fs::remove_file(self.model_dir.join(&projector.filename));
+                                    }
                                 }
                             } else if ui.add_enabled(
                                 can_download,
@@ -800,6 +957,34 @@ impl LocalMindApp {
                                 self.download_status = DownloadStatus::Preparing;
                                 self.download_done = 0;
                                 self.download_total = None;
+                            }
+
+                            if let Some(projector) = &model.mmproj {
+                                let projector_path = self.model_dir.join(&projector.filename);
+                                if projector_path.is_file() {
+                                    ui.colored_label(egui::Color32::LIGHT_GREEN, if self.language == Language::Russian {
+                                        "Модуль Vision установлен"
+                                    } else { "Image support installed" });
+                                } else if installed && ui.add_enabled(
+                                    can_download,
+                                    egui::Button::new(format!(
+                                        "{} ({:.2} GB)",
+                                        if self.language == Language::Russian { "Скачать поддержку изображений" } else { "Download image support" },
+                                        projector.size_gb
+                                    )),
+                                ).clicked() {
+                                    let mut component = model.clone();
+                                    component.filename = projector.filename.clone();
+                                    component.url = projector.url.clone();
+                                    component.sha256 = projector.sha256.clone();
+                                    component.size_gb = projector.size_gb;
+                                    let (tx, rx) = mpsc::channel();
+                                    download_model(component, self.model_dir.clone(), tx);
+                                    self.download_rx = Some(rx);
+                                    self.download_status = DownloadStatus::Preparing;
+                                    self.download_done = 0;
+                                    self.download_total = None;
+                                }
                             }
 
                             ui.hyperlink_to(
@@ -905,6 +1090,17 @@ impl LocalMindApp {
                 return false;
             }
         }
+        if self.attachment_dir.exists() {
+            if let Err(error) = std::fs::remove_dir_all(&self.attachment_dir) {
+                self.notice = format!("Не удалось очистить папку вложений: {error}");
+                return false;
+            }
+        }
+        if let Err(error) = std::fs::create_dir_all(&self.attachment_dir) {
+            self.notice = format!("Не удалось восстановить папку вложений: {error}");
+            return false;
+        }
+        self.draft_attachments.clear();
         self.chats.clear();
         self.messages.clear();
         self.selected = None;
