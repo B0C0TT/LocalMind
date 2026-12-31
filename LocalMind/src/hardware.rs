@@ -2,6 +2,16 @@ use serde::Serialize;
 use std::process::Command;
 use sysinfo::{CpuRefreshKind, Disks, System};
 
+#[cfg(windows)]
+fn hide_console(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn hide_console(_command: &mut Command) {}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct HardwareReport {
     pub cpu_name: String,
@@ -37,11 +47,14 @@ pub fn inspect() -> HardwareReport {
 
     // Query both total and currently free VRAM. Free VRAM is more useful than
     // total VRAM when deciding how much of a model can be offloaded.
-    let gpu_line = Command::new("nvidia-smi")
-        .args([
-            "--query-gpu=name,memory.total,memory.free",
-            "--format=csv,noheader,nounits",
-        ])
+    let mut gpu_query = Command::new("nvidia-smi");
+    gpu_query.args([
+        "--query-gpu=name,memory.total,memory.free",
+        "--format=csv,noheader,nounits",
+    ]);
+    hide_console(&mut gpu_query);
+
+    let gpu_line = gpu_query
         .output()
         .ok()
         .filter(|output| output.status.success())
