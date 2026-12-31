@@ -902,7 +902,7 @@ mod tests {
         let dark = image::load_from_memory(include_bytes!("../assets/k-and-m-dark.png"))
             .expect("dark-theme K and M logo should be a valid image");
 
-        assert_eq!(light.dimensions(), (256, 256));
-        assert_eq!(dark.dimensions(), (256, 256));
+        assert_eq!((light.width(), light.height()), (256, 256));
+        assert_eq!((dark.width(), dark.height()), (256, 256));
     }
 }
