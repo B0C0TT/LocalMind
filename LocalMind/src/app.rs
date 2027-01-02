@@ -1238,7 +1238,7 @@ impl LocalMindApp {
             // painter image and no invisible click target laid over it.
             let response = ui.put(
                 rect,
-                egui::ImageButton::new(texture.id(), rect.size())
+                egui::ImageButton::new((texture.id(), rect.size()))
                     .frame(false)
                     .tint(egui::Color32::WHITE),
             );
