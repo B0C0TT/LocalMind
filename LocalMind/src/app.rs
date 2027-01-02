@@ -73,21 +73,22 @@ enum ModelBrand {
 }
 
 impl ModelBrand {
+    // Keep the same left-to-right order as the supplied panel preview.
     const ALL: [Self; 5] = [
-        Self::ChatGpt,
         Self::DeepSeek,
+        Self::ChatGpt,
+        Self::Qwen,
         Self::Gemma,
         Self::Llama,
-        Self::Qwen,
     ];
 
     fn index(self) -> usize {
         match self {
-            Self::ChatGpt => 0,
-            Self::DeepSeek => 1,
-            Self::Gemma => 2,
-            Self::Llama => 3,
-            Self::Qwen => 4,
+            Self::DeepSeek => 0,
+            Self::ChatGpt => 1,
+            Self::Qwen => 2,
+            Self::Gemma => 3,
+            Self::Llama => 4,
         }
     }
 
@@ -295,25 +296,25 @@ impl LocalMindApp {
         // The card sprites are embedded in the executable so the redesigned
         // catalogue works in packaged builds without a separate assets folder.
         let model_cards_light = [
-            Self::load_model_ui_texture(&cc.egui_ctx, "card-chatgpt-light", include_bytes!("../../uploads/Новая папка (3)/card_chatgpt.png"), false),
             Self::load_model_ui_texture(&cc.egui_ctx, "card-deepseek-light", include_bytes!("../../uploads/Новая папка (3)/card_deepseek.png"), false),
+            Self::load_model_ui_texture(&cc.egui_ctx, "card-chatgpt-light", include_bytes!("../../uploads/Новая папка (3)/card_chatgpt.png"), false),
+            Self::load_model_ui_texture(&cc.egui_ctx, "card-qwen-light", include_bytes!("../../uploads/Новая папка (3)/card_qwen.png"), false),
             Self::load_model_ui_texture(&cc.egui_ctx, "card-gemma-light", include_bytes!("../../uploads/Новая папка (3)/card_gemma.png"), false),
             Self::load_model_ui_texture(&cc.egui_ctx, "card-llama-light", include_bytes!("../../uploads/Новая папка (3)/card_llama.png"), false),
-            Self::load_model_ui_texture(&cc.egui_ctx, "card-qwen-light", include_bytes!("../../uploads/Новая папка (3)/card_qwen.png"), false),
         ];
         let model_cards_dark = [
-            Self::load_model_ui_texture(&cc.egui_ctx, "card-chatgpt-dark", include_bytes!("../../uploads/Новая папка (3)/card_chatgpt.png"), true),
             Self::load_model_ui_texture(&cc.egui_ctx, "card-deepseek-dark", include_bytes!("../../uploads/Новая папка (3)/card_deepseek.png"), true),
+            Self::load_model_ui_texture(&cc.egui_ctx, "card-chatgpt-dark", include_bytes!("../../uploads/Новая папка (3)/card_chatgpt.png"), true),
+            Self::load_model_ui_texture(&cc.egui_ctx, "card-qwen-dark", include_bytes!("../../uploads/Новая папка (3)/card_qwen.png"), true),
             Self::load_model_ui_texture(&cc.egui_ctx, "card-gemma-dark", include_bytes!("../../uploads/Новая папка (3)/card_gemma.png"), true),
             Self::load_model_ui_texture(&cc.egui_ctx, "card-llama-dark", include_bytes!("../../uploads/Новая папка (3)/card_llama.png"), true),
-            Self::load_model_ui_texture(&cc.egui_ctx, "card-qwen-dark", include_bytes!("../../uploads/Новая папка (3)/card_qwen.png"), true),
         ];
         let model_logos = [
-            Self::load_model_ui_texture(&cc.egui_ctx, "logo-chatgpt", include_bytes!("../../uploads/Новая папка (3)/logo_chatgpt.png"), false),
             Self::load_model_ui_texture(&cc.egui_ctx, "logo-deepseek", include_bytes!("../../uploads/Новая папка (3)/logo_deepseek.png"), false),
+            Self::load_model_ui_texture(&cc.egui_ctx, "logo-chatgpt", include_bytes!("../../uploads/Новая папка (3)/logo_chatgpt.png"), false),
+            Self::load_model_ui_texture(&cc.egui_ctx, "logo-qwen", include_bytes!("../../uploads/Новая папка (3)/logo_qwen.png"), false),
             Self::load_model_ui_texture(&cc.egui_ctx, "logo-gemma", include_bytes!("../../uploads/Новая папка (3)/logo_gemma.png"), false),
             Self::load_model_ui_texture(&cc.egui_ctx, "logo-llama", include_bytes!("../../uploads/Новая папка (3)/logo_llama.png"), false),
-            Self::load_model_ui_texture(&cc.egui_ctx, "logo-qwen", include_bytes!("../../uploads/Новая папка (3)/logo_qwen.png"), false),
         ];
 
         let model_dir = data.join("models");
@@ -1306,9 +1307,9 @@ impl LocalMindApp {
                 ui.add_space(6.0);
                 ui.heading(&family.family);
                 ui.label(if self.language == Language::Russian {
-                    &family.description
+                    family.description.as_str()
                 } else {
-                    &family.description_en
+                    family.description_en.as_str()
                 });
                 for model in family.variants {
                     self.render_featured_model_variant(ui, model);
