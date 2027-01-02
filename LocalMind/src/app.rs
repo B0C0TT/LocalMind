@@ -138,7 +138,6 @@ pub struct LocalMindApp {
     selected_model_brand: Option<ModelBrand>,
     model_cards_light: [Option<egui::TextureHandle>; 5],
     model_cards_dark: [Option<egui::TextureHandle>; 5],
-    model_logos: [Option<egui::TextureHandle>; 5],
     input: String,
     new_title: String,
     show_new: bool,
@@ -276,14 +275,6 @@ impl LocalMindApp {
             Self::load_model_ui_texture(&cc.egui_ctx, "model-card-dark-llama", include_bytes!("../../uploads/Model/Liama_B.png")),
         ];
 
-        let model_logos = [
-            Self::load_model_ui_texture(&cc.egui_ctx, "logo-deepseek", include_bytes!("../../uploads/Новая папка (3)/logo_deepseek.png")),
-            Self::load_model_ui_texture(&cc.egui_ctx, "logo-chatgpt", include_bytes!("../../uploads/Новая папка (3)/logo_chatgpt.png")),
-            Self::load_model_ui_texture(&cc.egui_ctx, "logo-qwen", include_bytes!("../../uploads/Новая папка (3)/logo_qwen.png")),
-            Self::load_model_ui_texture(&cc.egui_ctx, "logo-gemma", include_bytes!("../../uploads/Новая папка (3)/logo_gemma.png")),
-            Self::load_model_ui_texture(&cc.egui_ctx, "logo-llama", include_bytes!("../../uploads/Новая папка (3)/logo_llama.png")),
-        ];
-
         let model_dir = data.join("models");
         let _ = std::fs::create_dir_all(&model_dir);
         let attachment_dir = data.join("attachments");
@@ -319,7 +310,6 @@ impl LocalMindApp {
             selected_model_brand: None,
             model_cards_light,
             model_cards_dark,
-            model_logos,
             input: String::new(),
             new_title: settings.language.text("new_chat").to_owned(),
             show_new: false,
@@ -1234,8 +1224,15 @@ impl LocalMindApp {
 
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            if let Some(logo) = self.model_logos[brand.index()].as_ref() {
-                ui.image((logo.id(), egui::vec2(68.0, 68.0)));
+            let card = if self.dark {
+                self.model_cards_dark[brand.index()].as_ref()
+            } else {
+                self.model_cards_light[brand.index()].as_ref()
+            };
+            if let Some(card) = card {
+                let size = card.size_vec2();
+                let display = egui::vec2(68.0, 68.0 * size.y / size.x.max(1.0));
+                ui.image((card.id(), display));
             }
             ui.vertical(|ui| {
                 ui.heading(brand.title());
