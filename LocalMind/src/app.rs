@@ -211,6 +211,27 @@ impl LocalMindApp {
         Some(ctx.load_texture(name, image, egui::TextureOptions::LINEAR))
     }
 
+    fn load_model_ui_region(
+        ctx: &egui::Context,
+        name: &str,
+        atlas: &image::RgbaImage,
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+    ) -> Option<egui::TextureHandle> {
+        if x.checked_add(width)? > atlas.width()
+            || y.checked_add(height)? > atlas.height()
+        {
+            return None;
+        }
+
+        let region = image::imageops::crop_imm(atlas, x, y, width, height).to_image();
+        let size = [region.width() as usize, region.height() as usize];
+        let image = egui::ColorImage::from_rgba_unmultiplied(size, region.as_raw());
+        Some(ctx.load_texture(name, image, egui::TextureOptions::LINEAR))
+    }
+
     fn install_system_font_fallbacks(ctx: &egui::Context) {
         // Windows often installs CJK and Indic fonts as optional language
         // components. Register available TTF/OTF files as fallback glyph
@@ -293,22 +314,50 @@ impl LocalMindApp {
         let catalog = load_catalog(&app_root().join("catalog").join("models.json"))
             .unwrap_or_default();
 
-        // The card sprites are embedded in the executable so the redesigned
-        // catalogue works in packaged builds without a separate assets folder.
-        let model_cards_light = [
-            Self::load_model_ui_texture(&cc.egui_ctx, "card-deepseek-light", include_bytes!("../../uploads/Новая папка (3)/card_deepseek.png"), false),
-            Self::load_model_ui_texture(&cc.egui_ctx, "card-chatgpt-light", include_bytes!("../../uploads/Новая папка (3)/card_chatgpt.png"), false),
-            Self::load_model_ui_texture(&cc.egui_ctx, "card-qwen-light", include_bytes!("../../uploads/Новая папка (3)/card_qwen.png"), false),
-            Self::load_model_ui_texture(&cc.egui_ctx, "card-gemma-light", include_bytes!("../../uploads/Новая папка (3)/card_gemma.png"), false),
-            Self::load_model_ui_texture(&cc.egui_ctx, "card-llama-light", include_bytes!("../../uploads/Новая папка (3)/card_llama.png"), false),
-        ];
-        let model_cards_dark = [
-            Self::load_model_ui_texture(&cc.egui_ctx, "card-deepseek-dark", include_bytes!("../../uploads/Новая папка (3)/card_deepseek.png"), true),
-            Self::load_model_ui_texture(&cc.egui_ctx, "card-chatgpt-dark", include_bytes!("../../uploads/Новая папка (3)/card_chatgpt.png"), true),
-            Self::load_model_ui_texture(&cc.egui_ctx, "card-qwen-dark", include_bytes!("../../uploads/Новая папка (3)/card_qwen.png"), true),
-            Self::load_model_ui_texture(&cc.egui_ctx, "card-gemma-dark", include_bytes!("../../uploads/Новая папка (3)/card_gemma.png"), true),
-            Self::load_model_ui_texture(&cc.egui_ctx, "card-llama-dark", include_bytes!("../../uploads/Новая папка (3)/card_llama.png"), true),
-        ];
+        // The atlas uses the exact transparent card artwork supplied for both themes.
+        let model_card_atlas = image::load_from_memory(include_bytes!("../assets/model-card-atlas.webp"))
+            .ok()
+            .map(|decoded| decoded.into_rgba8());
+
+        const CARD_CELL_WIDTH: u32 = 322;
+        const CARD_CELL_HEIGHT: u32 = 341;
+        const CARD_GAP_X: u32 = 8;
+        const CARD_GAP_Y: u32 = 8;
+
+        let model_cards_light: [Option<egui::TextureHandle>; 5] =
+            if let Some(atlas) = model_card_atlas.as_ref() {
+                std::array::from_fn(|index| {
+                    Self::load_model_ui_region(
+                        &cc.egui_ctx,
+                        &format!("model-card-light-{index}"),
+                        atlas,
+                        index as u32 * (CARD_CELL_WIDTH + CARD_GAP_X),
+                        0,
+                        CARD_CELL_WIDTH,
+                        CARD_CELL_HEIGHT,
+                    )
+                })
+            } else {
+                std::array::from_fn(|_| None)
+            };
+
+        let model_cards_dark: [Option<egui::TextureHandle>; 5] =
+            if let Some(atlas) = model_card_atlas.as_ref() {
+                std::array::from_fn(|index| {
+                    Self::load_model_ui_region(
+                        &cc.egui_ctx,
+                        &format!("model-card-dark-{index}"),
+                        atlas,
+                        index as u32 * (CARD_CELL_WIDTH + CARD_GAP_X),
+                        CARD_CELL_HEIGHT + CARD_GAP_Y,
+                        CARD_CELL_WIDTH,
+                        CARD_CELL_HEIGHT,
+                    )
+                })
+            } else {
+                std::array::from_fn(|_| None)
+            };
+
         let model_logos = [
             Self::load_model_ui_texture(&cc.egui_ctx, "logo-deepseek", include_bytes!("../../uploads/Новая папка (3)/logo_deepseek.png"), false),
             Self::load_model_ui_texture(&cc.egui_ctx, "logo-chatgpt", include_bytes!("../../uploads/Новая папка (3)/logo_chatgpt.png"), false),
@@ -1181,7 +1230,7 @@ impl LocalMindApp {
         let available_width = ui.available_width().max(520.0);
         let gap = 10.0;
         let card_width = ((available_width - gap * 4.0) / 5.0).min(190.0).max(100.0);
-        let card_height = card_width * (500.0 / 304.0);
+        let card_height = card_width * (341.0 / 322.0);
         let total_width = card_width * 5.0 + gap * 4.0;
         let left_offset = ((available_width - total_width) * 0.5).max(0.0);
 
@@ -1622,6 +1671,15 @@ impl LocalMindApp {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn embedded_model_card_atlas_is_valid_and_transparent() {
+        let atlas = image::load_from_memory(include_bytes!("../assets/model-card-atlas.webp"))
+            .expect("model card atlas should be a valid WebP image");
+
+        assert_eq!((atlas.width(), atlas.height()), (1642, 690));
+        assert_eq!(atlas.get_pixel(0, 0).0[3], 0);
+    }
+
     #[test]
     fn embedded_team_logos_are_valid_png_images() {
         let light = image::load_from_memory(include_bytes!("../assets/k-and-m-light.png"))
