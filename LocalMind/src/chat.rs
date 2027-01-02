@@ -238,6 +238,7 @@ pub enum EngineReply {
 }
 
 pub enum EngineCommand {
+    Unload,
     Ask {
         runtime: PathBuf,
         model: PathBuf,
@@ -273,6 +274,11 @@ pub fn spawn_engine_worker() -> Sender<EngineCommand> {
             };
 
             match command {
+                EngineCommand::Unload => {
+                    engine.stop();
+                    loaded_model = None;
+                    last_activity = Instant::now();
+                }
                 EngineCommand::Ask { runtime, model, mmproj, prompt, attachments, reply } => {
                     let (prepared_prompt, images) = match prepare_attachments(&prompt, &attachments) {
                         Ok(prepared) => prepared,

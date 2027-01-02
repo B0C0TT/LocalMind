@@ -3,6 +3,7 @@ use crate::{
     chat::{import_bytes, import_file, spawn_engine_worker, EngineCommand, EngineReply},
     database::{Attachment, Chat, Database, Message},
     hardware::{inspect, HardwareReport},
+    image_studio::{ImageDownloadStatus, ImageStudioState},
     localization::{AppSettings, Language},
     models::{download_model, DownloadEvent},
 };
@@ -61,6 +62,7 @@ enum Page {
     Tester,
     Settings,
     Catalog,
+    ImageStudio,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -160,6 +162,7 @@ pub struct LocalMindApp {
     logo_light: Option<egui::TextureHandle>,
     show_clear_dialog: bool,
     confirm_clear_all: bool,
+    image_studio: ImageStudioState,
 }
 
 impl LocalMindApp {
@@ -279,6 +282,7 @@ impl LocalMindApp {
         let _ = std::fs::create_dir_all(&model_dir);
         let attachment_dir = data.join("attachments");
         let _ = std::fs::create_dir_all(&attachment_dir);
+        let image_studio = ImageStudioState::new(&data);
         let engine_tx = spawn_engine_worker();
         let logo_dark = Self::load_team_logo(
             &cc.egui_ctx,
@@ -332,6 +336,7 @@ impl LocalMindApp {
             logo_light,
             show_clear_dialog: false,
             confirm_clear_all: false,
+            image_studio,
         };
 
         app.apply_theme(&cc.egui_ctx);
@@ -599,6 +604,7 @@ impl LocalMindApp {
 
 impl eframe::App for LocalMindApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.image_studio.poll(ctx);
         let dropped_files = ctx.input(|input| input.raw.dropped_files.clone());
         for dropped in dropped_files {
             if let Some(path) = dropped.path {
@@ -735,6 +741,12 @@ impl eframe::App for LocalMindApp {
                     self.page = Page::Catalog;
                 }
                 if ui.selectable_label(
+                    self.page == Page::ImageStudio,
+                    if self.language == Language::Russian { "🖼  Генерация фото" } else { "🖼  Image Studio" },
+                ).clicked() {
+                    self.page = Page::ImageStudio;
+                }
+                if ui.selectable_label(
                     self.page == Page::Settings,
                     format!("⚙  {}", self.tr("nav_settings")),
                 ).clicked() {
@@ -786,6 +798,7 @@ impl eframe::App for LocalMindApp {
             Page::Chats => self.chat_page(ui),
             Page::Tester => self.tester_page(ui),
             Page::Catalog => self.catalog_page(ui, ctx),
+            Page::ImageStudio => self.image_studio_page(ui, ctx),
             Page::Settings => self.settings_page(ui, ctx),
         });
 
@@ -875,6 +888,7 @@ impl eframe::App for LocalMindApp {
         if self.pending_reply.is_some()
             || self.download_rx.is_some()
             || self.hardware_rx.is_some()
+            || self.image_studio.is_busy()
         {
             ctx.request_repaint_after(std::time::Duration::from_millis(
                 if self.pending_reply.is_some() { 100 } else { 200 },
@@ -1484,8 +1498,17 @@ impl LocalMindApp {
     }
 
     fn clear_everything_except_app_settings(&mut self) {
+        // Do not remove image assets while an image operation is still active.
+        if self.image_studio.is_busy() {
+            self.notice = "Сначала дождитесь завершения или отмените загрузку/генерацию изображений.".into();
+            return;
+        }
         // Never delete model files if the chat database could not be cleared.
         if !self.clear_local_memory() {
+            return;
+        }
+        if let Err(error) = self.image_studio.clear_models() {
+            self.notice = format!("Не удалось очистить модели изображений: {error}");
             return;
         }
         match std::fs::remove_dir_all(&self.model_dir) {
@@ -1506,6 +1529,226 @@ impl LocalMindApp {
             }
             Err(error) => self.notice = format!("Could not remove models: {error}"),
         }
+    }
+
+    fn image_studio_page(&mut self, ui: &mut egui::Ui, _ctx: &egui::Context) {
+        let russian = self.language == Language::Russian;
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.heading("Image Studio");
+                ui.label(if russian {
+                    "Создавайте изображения локально. Результаты не отправляются в облако и не попадают в галерею."
+                } else {
+                    "Generate images locally. Results are not sent to the cloud or collected in a gallery."
+                });
+                ui.add_space(12.0);
+
+                ui.group(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.strong("Stable Diffusion XL Base 1.0");
+                            ui.label(if russian {
+                                "Базовая модель • около 6,94 ГБ • лицензия OpenRAIL++"
+                            } else {
+                                "Base image model • about 6.94 GB • OpenRAIL++ license"
+                            });
+                            ui.hyperlink_to(
+                                if russian { "Страница модели и лицензия" } else { "Model card and license" },
+                                "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",
+                            );
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if self.image_studio.model_installed() {
+                                ui.colored_label(egui::Color32::LIGHT_GREEN, if russian { "Установлена" } else { "Installed" });
+                            } else {
+                                ui.label(if russian { "Не установлена" } else { "Not installed" });
+                            }
+                        });
+                    });
+
+                    match self.image_studio.download_status.clone() {
+                        ImageDownloadStatus::Downloading { done, total } => {
+                            let fraction = total
+                                .map(|total| (done as f32 / total.max(1) as f32).clamp(0.0, 1.0))
+                                .unwrap_or(0.0);
+                            ui.add(egui::ProgressBar::new(fraction).show_percentage());
+                            let downloaded = done as f64 / 1_000_000_000.0;
+                            let total_gb = total.map(|value| value as f64 / 1_000_000_000.0);
+                            ui.label(match total_gb {
+                                Some(total) => format!("{downloaded:.2} / {total:.2} GB"),
+                                None => format!("{downloaded:.2} GB"),
+                            });
+                            if ui.button(if russian { "Отменить загрузку" } else { "Cancel download" }).clicked() {
+                                self.image_studio.cancel_download();
+                            }
+                        }
+                        ImageDownloadStatus::Verifying => {
+                            ui.spinner();
+                            ui.label(if russian { "Проверка SHA-256 модели…" } else { "Verifying model SHA-256…" });
+                        }
+                        ImageDownloadStatus::Failed(error) => {
+                            ui.colored_label(egui::Color32::LIGHT_RED, format!("{}: {error}", if russian { "Ошибка загрузки" } else { "Download error" }));
+                        }
+                        ImageDownloadStatus::Canceled => {
+                            ui.label(if russian { "Загрузка отменена." } else { "Download canceled." });
+                        }
+                        ImageDownloadStatus::Ready | ImageDownloadStatus::Idle => {}
+                    }
+
+                    if !self.image_studio.model_installed() && !self.image_studio.is_busy() {
+                        if ui.button(if russian { "Скачать модель (6,94 ГБ)" } else { "Download model (6.94 GB)" }).clicked() {
+                            self.image_studio.start_model_download();
+                        }
+                    }
+                });
+
+                ui.add_space(12.0);
+                ui.label(egui::RichText::new(if russian { "Что нарисовать?" } else { "What should be generated?" }).strong());
+                ui.add(
+                    egui::TextEdit::multiline(&mut self.image_studio.prompt)
+                        .desired_rows(5)
+                        .desired_width(f32::INFINITY)
+                        .hint_text(if russian {
+                            "Например: старинный замок на скале, туман, рассвет, кинематографическое освещение…"
+                        } else {
+                            "Example: an ancient castle on a cliff, fog, sunrise, cinematic lighting…"
+                        }),
+                );
+
+                ui.collapsing(if russian { "Дополнительные параметры" } else { "Advanced settings" }, |ui| {
+                    ui.label(if russian { "Негативный промпт" } else { "Negative prompt" });
+                    ui.add(
+                        egui::TextEdit::multiline(&mut self.image_studio.negative_prompt)
+                            .desired_rows(2)
+                            .desired_width(f32::INFINITY),
+                    );
+
+                    ui.horizontal(|ui| {
+                        ui.label(if russian { "Ширина" } else { "Width" });
+                        egui::ComboBox::from_id_salt("image-width")
+                            .selected_text(format!("{} px", self.image_studio.width))
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.image_studio.width, 768, "768 px");
+                                ui.selectable_value(&mut self.image_studio.width, 1024, "1024 px");
+                            });
+                        ui.label(if russian { "Высота" } else { "Height" });
+                        egui::ComboBox::from_id_salt("image-height")
+                            .selected_text(format!("{} px", self.image_studio.height))
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.image_studio.height, 768, "768 px");
+                                ui.selectable_value(&mut self.image_studio.height, 1024, "1024 px");
+                            });
+                    });
+
+                    ui.add(egui::Slider::new(&mut self.image_studio.steps, 10..=60)
+                        .text(if russian { "Шаги" } else { "Steps" }));
+                    ui.add(egui::Slider::new(&mut self.image_studio.cfg_scale, 1.0..=12.0)
+                        .text("CFG scale"));
+
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut self.image_studio.random_seed, if russian { "Случайный seed" } else { "Random seed" });
+                        if !self.image_studio.random_seed {
+                            ui.add(egui::DragValue::new(&mut self.image_studio.seed).range(0..=2_147_483_647));
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut self.image_studio.use_cpu_backend, false, "GPU (Vulkan)");
+                        ui.radio_value(&mut self.image_studio.use_cpu_backend, true, "CPU");
+                    });
+                    if self.image_studio.use_cpu_backend {
+                        ui.small(if russian {
+                            "CPU-режим работает заметно медленнее GPU."
+                        } else {
+                            "CPU mode is considerably slower than GPU."
+                        });
+                    }
+                });
+
+                let backend = if self.image_studio.use_cpu_backend { "cpu" } else { "vulkan" };
+                let cli_path = app_root().join("runtime").join("image").join(backend).join("sd-cli.exe");
+                let engine_ready = cli_path.is_file();
+                if !engine_ready {
+                    ui.colored_label(egui::Color32::LIGHT_RED, if russian {
+                        "Не найден движок генерации. Проверьте комплект LocalMind."
+                    } else {
+                        "Image generation engine is missing. Check the LocalMind package."
+                    });
+                }
+
+                ui.add_space(8.0);
+                if self.image_studio.is_generating {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(if russian { "Создаём изображение…" } else { "Generating image…" });
+                        if ui.button(if russian { "Отменить" } else { "Cancel" }).clicked() {
+                            self.image_studio.cancel_generation();
+                        }
+                    });
+                } else {
+                    let can_generate = self.image_studio.model_installed()
+                        && engine_ready
+                        && self.pending_reply.is_none()
+                        && !self.image_studio.prompt.trim().is_empty()
+                        && !self.image_studio.is_busy();
+                    if ui.add_enabled(
+                        can_generate,
+                        egui::Button::new(if russian { "✦  Сгенерировать" } else { "✦  Generate image" })
+                            .min_size(egui::vec2(210.0, 42.0)),
+                    ).clicked() {
+                        let _ = self.engine_tx.send(EngineCommand::Unload);
+                        if let Err(error) = self.image_studio.start_generation(cli_path) {
+                            self.image_studio.last_error = Some(format!("{error:#}"));
+                        }
+                    }
+                }
+
+                if !self.image_studio.generation_message.is_empty() {
+                    ui.label(&self.image_studio.generation_message);
+                }
+                if let Some(error) = &self.image_studio.last_error {
+                    ui.colored_label(egui::Color32::LIGHT_RED, error);
+                }
+
+                let preview = self.image_studio.preview.clone();
+                if let Some(texture) = preview {
+                    ui.add_space(12.0);
+                    ui.separator();
+                    ui.heading(if russian { "Результат" } else { "Result" });
+                    let source_size = texture.size_vec2();
+                    let scale = (640.0 / source_size.x)
+                        .min(560.0 / source_size.y)
+                        .min(1.0);
+                    ui.vertical_centered(|ui| {
+                        ui.add(egui::Image::new((texture.id(), source_size * scale)));
+                    });
+                    ui.horizontal(|ui| {
+                        if ui.button(if russian { "Сохранить…" } else { "Save as…" }).clicked() {
+                            if let Err(error) = self.image_studio.save_result() {
+                                self.image_studio.last_error = Some(format!("{error:#}"));
+                            }
+                        }
+                        if self.image_studio.saved_path.is_some()
+                            && ui.button(if russian { "Показать файл" } else { "Show file" }).clicked()
+                        {
+                            self.image_studio.open_saved_location();
+                        }
+                    });
+                    if let Some(path) = &self.image_studio.saved_path {
+                        ui.small(if russian {
+                            format!("Сохранено: {}", path.display())
+                        } else {
+                            format!("Saved: {}", path.display())
+                        });
+                    } else {
+                        ui.small(if russian {
+                            "Результат временный. Нажмите «Сохранить…», чтобы оставить его на компьютере."
+                        } else {
+                            "The result is temporary. Use Save as… to keep a copy on your computer."
+                        });
+                    }
+                }
+            });
     }
 
     fn settings_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {

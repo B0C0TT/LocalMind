@@ -45,6 +45,10 @@ jobs:
         shell: pwsh
         run: ./LocalMind/scripts/prepare-runtime.ps1
 
+      - name: Prepare stable-diffusion.cpp runtime
+        shell: pwsh
+        run: ./LocalMind/scripts/prepare-image-runtime.ps1
+
       - name: Prepare package
         shell: pwsh
         run: |
@@ -67,6 +71,14 @@ jobs:
           )
           foreach ($file in $required) {
             if (-not (Test-Path $file)) { throw "Required bundled runtime file is missing: $file" }
+          }
+
+          $imageRequired = @(
+            "$runtime/image/cpu/sd-cli.exe",
+            "$runtime/image/vulkan/sd-cli.exe"
+          )
+          foreach ($file in $imageRequired) {
+            if (-not (Test-Path $file)) { throw "Required image runtime file is missing: $file" }
           }
 
           Copy-Item $runtime "$dist/runtime" -Recurse -Force

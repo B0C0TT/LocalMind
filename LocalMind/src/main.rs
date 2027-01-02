@@ -5,6 +5,7 @@ mod catalog;
 mod chat;
 mod database;
 mod hardware;
+mod image_studio;
 mod localization;
 mod models;
 
