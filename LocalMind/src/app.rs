@@ -1674,7 +1674,8 @@ mod tests {
     #[test]
     fn embedded_model_card_atlas_is_valid_and_transparent() {
         let atlas = image::load_from_memory(include_bytes!("../assets/model-card-atlas.webp"))
-            .expect("model card atlas should be a valid WebP image");
+            .expect("model card atlas should be a valid WebP image")
+            .into_rgba8();
 
         assert_eq!((atlas.width(), atlas.height()), (1642, 690));
         assert_eq!(atlas.get_pixel(0, 0).0[3], 0);
