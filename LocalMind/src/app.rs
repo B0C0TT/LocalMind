@@ -168,67 +168,11 @@ impl LocalMindApp {
         ctx: &egui::Context,
         name: &str,
         bytes: &[u8],
-        dark_variant: bool,
     ) -> Option<egui::TextureHandle> {
-        let mut rgba = image::load_from_memory(bytes).ok()?.into_rgba8();
-
-        if dark_variant {
-            // Recolor neutral card pixels for dark mode while preserving
-            // the original saturated brand artwork.
-            for pixel in rgba.pixels_mut() {
-                if pixel[3] == 0 {
-                    continue;
-                }
-
-                let r = pixel[0] as u16;
-                let g = pixel[1] as u16;
-                let b = pixel[2] as u16;
-                let brightness = (r + g + b) / 3;
-                let chroma = r.max(g).max(b) - r.min(g).min(b);
-
-                let replacement = if brightness < 105 && chroma < 65 {
-                    Some([232, 236, 246])
-                } else if brightness > 180 && chroma < 34 {
-                    Some([39, 45, 59])
-                } else if brightness > 115 && chroma < 34 {
-                    Some([83, 92, 113])
-                } else if brightness > 75 && chroma < 24 {
-                    Some([137, 147, 166])
-                } else {
-                    None
-                };
-
-                if let Some(color) = replacement {
-                    pixel[0] = color[0];
-                    pixel[1] = color[1];
-                    pixel[2] = color[2];
-                }
-            }
-        }
-
+        // Decode the supplied PNG as-is. No recoloring, cropping, or resizing.
+        let rgba = image::load_from_memory(bytes).ok()?.into_rgba8();
         let size = [rgba.width() as usize, rgba.height() as usize];
         let image = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
-        Some(ctx.load_texture(name, image, egui::TextureOptions::LINEAR))
-    }
-
-    fn load_model_ui_region(
-        ctx: &egui::Context,
-        name: &str,
-        atlas: &image::RgbaImage,
-        x: u32,
-        y: u32,
-        width: u32,
-        height: u32,
-    ) -> Option<egui::TextureHandle> {
-        if x.checked_add(width)? > atlas.width()
-            || y.checked_add(height)? > atlas.height()
-        {
-            return None;
-        }
-
-        let region = image::imageops::crop_imm(atlas, x, y, width, height).to_image();
-        let size = [region.width() as usize, region.height() as usize];
-        let image = egui::ColorImage::from_rgba_unmultiplied(size, region.as_raw());
         Some(ctx.load_texture(name, image, egui::TextureOptions::LINEAR))
     }
 
@@ -314,56 +258,30 @@ impl LocalMindApp {
         let catalog = load_catalog(&app_root().join("catalog").join("models.json"))
             .unwrap_or_default();
 
-        // The atlas uses the exact transparent card artwork supplied for both themes.
-        let model_card_atlas = image::load_from_memory(include_bytes!("../assets/model-card-atlas.webp"))
-            .ok()
-            .map(|decoded| decoded.into_rgba8());
+        // Use the ten ready-made transparent PNG cards exactly as supplied.
+        // W = light theme, B = dark theme; array order matches ModelBrand::ALL.
+        let model_cards_light: [Option<egui::TextureHandle>; 5] = [
+            Self::load_model_ui_texture(&cc.egui_ctx, "model-card-light-deepseek", include_bytes!("../../uploads/Model/DeepSeek_w.png")),
+            Self::load_model_ui_texture(&cc.egui_ctx, "model-card-light-gpt", include_bytes!("../../uploads/Model/GPT_W.png")),
+            Self::load_model_ui_texture(&cc.egui_ctx, "model-card-light-qwen", include_bytes!("../../uploads/Model/QWEN_W.png")),
+            Self::load_model_ui_texture(&cc.egui_ctx, "model-card-light-gemma", include_bytes!("../../uploads/Model/Gemma_W.png")),
+            Self::load_model_ui_texture(&cc.egui_ctx, "model-card-light-llama", include_bytes!("../../uploads/Model/Liama_W.png")),
+        ];
 
-        const CARD_CELL_WIDTH: u32 = 322;
-        const CARD_CELL_HEIGHT: u32 = 341;
-        const CARD_GAP_X: u32 = 8;
-        const CARD_GAP_Y: u32 = 8;
-
-        let model_cards_light: [Option<egui::TextureHandle>; 5] =
-            if let Some(atlas) = model_card_atlas.as_ref() {
-                std::array::from_fn(|index| {
-                    Self::load_model_ui_region(
-                        &cc.egui_ctx,
-                        &format!("model-card-light-{index}"),
-                        atlas,
-                        index as u32 * (CARD_CELL_WIDTH + CARD_GAP_X),
-                        0,
-                        CARD_CELL_WIDTH,
-                        CARD_CELL_HEIGHT,
-                    )
-                })
-            } else {
-                std::array::from_fn(|_| None)
-            };
-
-        let model_cards_dark: [Option<egui::TextureHandle>; 5] =
-            if let Some(atlas) = model_card_atlas.as_ref() {
-                std::array::from_fn(|index| {
-                    Self::load_model_ui_region(
-                        &cc.egui_ctx,
-                        &format!("model-card-dark-{index}"),
-                        atlas,
-                        index as u32 * (CARD_CELL_WIDTH + CARD_GAP_X),
-                        CARD_CELL_HEIGHT + CARD_GAP_Y,
-                        CARD_CELL_WIDTH,
-                        CARD_CELL_HEIGHT,
-                    )
-                })
-            } else {
-                std::array::from_fn(|_| None)
-            };
+        let model_cards_dark: [Option<egui::TextureHandle>; 5] = [
+            Self::load_model_ui_texture(&cc.egui_ctx, "model-card-dark-deepseek", include_bytes!("../../uploads/Model/DeepSeek_B.png")),
+            Self::load_model_ui_texture(&cc.egui_ctx, "model-card-dark-gpt", include_bytes!("../../uploads/Model/GPT_B.png")),
+            Self::load_model_ui_texture(&cc.egui_ctx, "model-card-dark-qwen", include_bytes!("../../uploads/Model/Qwen_B.png")),
+            Self::load_model_ui_texture(&cc.egui_ctx, "model-card-dark-gemma", include_bytes!("../../uploads/Model/Gemma_B.png")),
+            Self::load_model_ui_texture(&cc.egui_ctx, "model-card-dark-llama", include_bytes!("../../uploads/Model/Liama_B.png")),
+        ];
 
         let model_logos = [
-            Self::load_model_ui_texture(&cc.egui_ctx, "logo-deepseek", include_bytes!("../../uploads/Новая папка (3)/logo_deepseek.png"), false),
-            Self::load_model_ui_texture(&cc.egui_ctx, "logo-chatgpt", include_bytes!("../../uploads/Новая папка (3)/logo_chatgpt.png"), false),
-            Self::load_model_ui_texture(&cc.egui_ctx, "logo-qwen", include_bytes!("../../uploads/Новая папка (3)/logo_qwen.png"), false),
-            Self::load_model_ui_texture(&cc.egui_ctx, "logo-gemma", include_bytes!("../../uploads/Новая папка (3)/logo_gemma.png"), false),
-            Self::load_model_ui_texture(&cc.egui_ctx, "logo-llama", include_bytes!("../../uploads/Новая папка (3)/logo_llama.png"), false),
+            Self::load_model_ui_texture(&cc.egui_ctx, "logo-deepseek", include_bytes!("../../uploads/Новая папка (3)/logo_deepseek.png")),
+            Self::load_model_ui_texture(&cc.egui_ctx, "logo-chatgpt", include_bytes!("../../uploads/Новая папка (3)/logo_chatgpt.png")),
+            Self::load_model_ui_texture(&cc.egui_ctx, "logo-qwen", include_bytes!("../../uploads/Новая папка (3)/logo_qwen.png")),
+            Self::load_model_ui_texture(&cc.egui_ctx, "logo-gemma", include_bytes!("../../uploads/Новая папка (3)/logo_gemma.png")),
+            Self::load_model_ui_texture(&cc.egui_ctx, "logo-llama", include_bytes!("../../uploads/Новая папка (3)/logo_llama.png")),
         ];
 
         let model_dir = data.join("models");
@@ -1230,14 +1148,24 @@ impl LocalMindApp {
         let available_width = ui.available_width().max(520.0);
         let gap = 10.0;
         let card_width = ((available_width - gap * 4.0) / 5.0).min(190.0).max(100.0);
-        let card_height = card_width * (341.0 / 322.0);
         let total_width = card_width * 5.0 + gap * 4.0;
         let left_offset = ((available_width - total_width) * 0.5).max(0.0);
+        let textures = if self.dark {
+            &self.model_cards_dark
+        } else {
+            &self.model_cards_light
+        };
+        let card_heights: Vec<f32> = textures.iter().map(|texture| {
+            texture.as_ref().map(|texture| {
+                let size = texture.size_vec2();
+                card_width * size.y / size.x.max(1.0)
+            }).unwrap_or(card_width)
+        }).collect();
+        let row_height = card_heights.iter().copied().fold(0.0_f32, f32::max);
 
-        // Allocate one row, but let each sprite be its own real ImageButton.
-        // No combined panel bitmap is loaded or cropped for this layout.
+        // Every original PNG is a separate button, displayed at its native aspect ratio.
         let (row_rect, _) = ui.allocate_exact_size(
-            egui::vec2(available_width, card_height + 18.0),
+            egui::vec2(available_width, row_height + 18.0),
             egui::Sense::hover(),
         );
         let base_rects: Vec<egui::Rect> = (0..5)
@@ -1245,7 +1173,7 @@ impl LocalMindApp {
                 let x = row_rect.min.x + left_offset + index as f32 * (card_width + gap);
                 egui::Rect::from_min_size(
                     egui::pos2(x, row_rect.min.y + 8.0),
-                    egui::vec2(card_width, card_height),
+                    egui::vec2(card_width, card_heights[index]),
                 )
             })
             .collect();
@@ -1257,11 +1185,6 @@ impl LocalMindApp {
             base_rects.iter().position(|rect| rect.contains(position))
         });
 
-        let textures = if self.dark {
-            &self.model_cards_dark
-        } else {
-            &self.model_cards_light
-        };
 
         for (index, brand) in ModelBrand::ALL.iter().copied().enumerate() {
             let Some(texture) = textures[index].as_ref() else {
@@ -1672,13 +1595,28 @@ impl LocalMindApp {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn embedded_model_card_atlas_is_valid_and_transparent() {
-        let atlas = image::load_from_memory(include_bytes!("../assets/model-card-atlas.webp"))
-            .expect("model card atlas should be a valid WebP image")
-            .into_rgba8();
+    fn supplied_model_cards_are_valid_transparent_pngs() {
+        let cards: [&[u8]; 10] = [
+            include_bytes!("../../uploads/Model/DeepSeek_w.png"),
+            include_bytes!("../../uploads/Model/DeepSeek_B.png"),
+            include_bytes!("../../uploads/Model/GPT_W.png"),
+            include_bytes!("../../uploads/Model/GPT_B.png"),
+            include_bytes!("../../uploads/Model/QWEN_W.png"),
+            include_bytes!("../../uploads/Model/Qwen_B.png"),
+            include_bytes!("../../uploads/Model/Gemma_W.png"),
+            include_bytes!("../../uploads/Model/Gemma_B.png"),
+            include_bytes!("../../uploads/Model/Liama_W.png"),
+            include_bytes!("../../uploads/Model/Liama_B.png"),
+        ];
 
-        assert_eq!((atlas.width(), atlas.height()), (1642, 690));
-        assert_eq!(atlas.get_pixel(0, 0).0[3], 0);
+        for bytes in cards {
+            let image = image::load_from_memory(bytes)
+                .expect("supplied model card should be a valid PNG")
+                .into_rgba8();
+            assert!(image.width() > 0 && image.height() > 0);
+            assert!(image.pixels().any(|pixel| pixel[3] == 0),
+                "supplied model card should preserve its transparent background");
+        }
     }
 
     #[test]
