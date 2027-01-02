@@ -1044,34 +1044,20 @@ impl LocalMindApp {
                     return;
                 }
 
-                let panel_fill = if self.dark {
-                    egui::Color32::from_rgb(29, 34, 48)
+                // The panel preview is a layout reference only. The actual
+                // interface is made from the five individual card sprites.
+                ui.heading(if self.language == Language::Russian {
+                    "То, чем пользуемся мы:"
                 } else {
-                    egui::Color32::from_rgb(246, 248, 255)
-                };
-                let panel_stroke = if self.dark {
-                    egui::Color32::from_rgb(63, 72, 94)
+                    "Model families"
+                });
+                ui.label(if self.language == Language::Russian {
+                    "Выберите карточку, чтобы посмотреть доступные версии для скачивания."
                 } else {
-                    egui::Color32::from_rgb(211, 220, 240)
-                };
-
-                egui::Frame::group(ui.style())
-                    .fill(panel_fill)
-                    .stroke(egui::Stroke::new(1.0, panel_stroke))
-                    .show(ui, |ui| {
-                        ui.heading(if self.language == Language::Russian {
-                            "То, чем пользуемся мы:"
-                        } else {
-                            "Model families"
-                        });
-                        ui.label(if self.language == Language::Russian {
-                            "Выберите карточку, чтобы посмотреть доступные версии для скачивания."
-                        } else {
-                            "Choose a card to view the available versions for download."
-                        });
-                        ui.add_space(10.0);
-                        self.render_model_brand_cards(ui, ctx);
-                    });
+                    "Choose a card to view the available versions for download."
+                });
+                ui.add_space(10.0);
+                self.render_model_brand_cards(ui, ctx);
 
                 ui.add_space(12.0);
                 ui.heading(if self.language == Language::Russian {
@@ -1199,6 +1185,8 @@ impl LocalMindApp {
         let total_width = card_width * 5.0 + gap * 4.0;
         let left_offset = ((available_width - total_width) * 0.5).max(0.0);
 
+        // Allocate one row, but let each sprite be its own real ImageButton.
+        // No combined panel bitmap is loaded or cropped for this layout.
         let (row_rect, _) = ui.allocate_exact_size(
             egui::vec2(available_width, card_height + 18.0),
             egui::Sense::hover(),
@@ -1213,13 +1201,24 @@ impl LocalMindApp {
             })
             .collect();
 
+        // Use the unshifted hit areas to keep hover stable while the cards
+        // animate away from the pointer.
         let pointer = ctx.input(|input| input.pointer.hover_pos());
         let hovered_index = pointer.and_then(|position| {
             base_rects.iter().position(|rect| rect.contains(position))
         });
 
-        let painter = ui.painter_at(row_rect);
+        let textures = if self.dark {
+            &self.model_cards_dark
+        } else {
+            &self.model_cards_light
+        };
+
         for (index, brand) in ModelBrand::ALL.iter().copied().enumerate() {
+            let Some(texture) = textures[index].as_ref() else {
+                continue;
+            };
+
             let card_id = ui.make_persistent_id(("model-brand-card", index));
             let target_shift = match hovered_index {
                 Some(hovered) if index < hovered => -4.0,
@@ -1235,21 +1234,14 @@ impl LocalMindApp {
             );
             let rect = base_rects[index].translate(egui::vec2(horizontal_shift, -lift));
 
-            let textures = if self.dark {
-                &self.model_cards_dark
-            } else {
-                &self.model_cards_light
-            };
-            if let Some(texture) = textures[index].as_ref() {
-                painter.image(
-                    texture.id(),
-                    rect,
-                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                    egui::Color32::WHITE,
-                );
-            }
-
-            let response = ui.interact(rect, card_id, egui::Sense::click());
+            // The PNG itself is the entire clickable button: no separate
+            // painter image and no invisible click target laid over it.
+            let response = ui.put(
+                rect,
+                egui::ImageButton::new(texture.id(), rect.size())
+                    .frame(false)
+                    .tint(egui::Color32::WHITE),
+            );
             if response.clicked() {
                 self.selected_model_brand = Some(brand);
             }
