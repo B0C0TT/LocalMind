@@ -1591,7 +1591,11 @@ impl LocalMindApp {
                             ui.colored_label(egui::Color32::LIGHT_RED, format!("{}: {error}", if russian { "Ошибка загрузки" } else { "Download error" }));
                         }
                         ImageDownloadStatus::Canceled => {
-                            ui.label(if russian { "Загрузка отменена." } else { "Download canceled." });
+                            ui.label(if russian {
+                                "Загрузка отменена. Уже скачанное сохранено — можно продолжить позже."
+                            } else {
+                                "Download canceled. Downloaded data is kept so you can resume later."
+                            });
                         }
                         ImageDownloadStatus::Ready | ImageDownloadStatus::Idle => {}
                     }
