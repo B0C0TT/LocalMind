@@ -63,6 +63,55 @@ enum Page {
     Catalog,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ModelBrand {
+    ChatGpt,
+    DeepSeek,
+    Gemma,
+    Llama,
+    Qwen,
+}
+
+impl ModelBrand {
+    const ALL: [Self; 5] = [
+        Self::ChatGpt,
+        Self::DeepSeek,
+        Self::Gemma,
+        Self::Llama,
+        Self::Qwen,
+    ];
+
+    fn index(self) -> usize {
+        match self {
+            Self::ChatGpt => 0,
+            Self::DeepSeek => 1,
+            Self::Gemma => 2,
+            Self::Llama => 3,
+            Self::Qwen => 4,
+        }
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            Self::ChatGpt => "ChatGPT",
+            Self::DeepSeek => "DeepSeek",
+            Self::Gemma => "Gemma",
+            Self::Llama => "Llama",
+            Self::Qwen => "Qwen",
+        }
+    }
+
+    fn family_ids(self) -> &'static [&'static str] {
+        match self {
+            Self::ChatGpt => &[],
+            Self::DeepSeek => &["deepseek_r1"],
+            Self::Gemma => &["gemma3"],
+            Self::Llama => &["llama32"],
+            Self::Qwen => &["qwen3", "qwen25", "qwen25_coder"],
+        }
+    }
+}
+
 enum DownloadStatus {
     Idle,
     Preparing,
@@ -85,6 +134,10 @@ pub struct LocalMindApp {
     selected: Option<String>,
     messages: Vec<Message>,
     catalog: Vec<ModelFamily>,
+    selected_model_brand: Option<ModelBrand>,
+    model_cards_light: [Option<egui::TextureHandle>; 5],
+    model_cards_dark: [Option<egui::TextureHandle>; 5],
+    model_logos: [Option<egui::TextureHandle>; 5],
     input: String,
     new_title: String,
     show_new: bool,
@@ -110,6 +163,53 @@ pub struct LocalMindApp {
 }
 
 impl LocalMindApp {
+    fn load_model_ui_texture(
+        ctx: &egui::Context,
+        name: &str,
+        bytes: &[u8],
+        dark_variant: bool,
+    ) -> Option<egui::TextureHandle> {
+        let mut rgba = image::load_from_memory(bytes).ok()?.into_rgba8();
+
+        if dark_variant {
+            // Recolor neutral card pixels for dark mode while preserving
+            // the original saturated brand artwork.
+            for pixel in rgba.pixels_mut() {
+                if pixel[3] == 0 {
+                    continue;
+                }
+
+                let r = pixel[0] as u16;
+                let g = pixel[1] as u16;
+                let b = pixel[2] as u16;
+                let brightness = (r + g + b) / 3;
+                let chroma = r.max(g).max(b) - r.min(g).min(b);
+
+                let replacement = if brightness < 105 && chroma < 65 {
+                    Some([232, 236, 246])
+                } else if brightness > 180 && chroma < 34 {
+                    Some([39, 45, 59])
+                } else if brightness > 115 && chroma < 34 {
+                    Some([83, 92, 113])
+                } else if brightness > 75 && chroma < 24 {
+                    Some([137, 147, 166])
+                } else {
+                    None
+                };
+
+                if let Some(color) = replacement {
+                    pixel[0] = color[0];
+                    pixel[1] = color[1];
+                    pixel[2] = color[2];
+                }
+            }
+        }
+
+        let size = [rgba.width() as usize, rgba.height() as usize];
+        let image = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
+        Some(ctx.load_texture(name, image, egui::TextureOptions::LINEAR))
+    }
+
     fn install_system_font_fallbacks(ctx: &egui::Context) {
         // Windows often installs CJK and Indic fonts as optional language
         // components. Register available TTF/OTF files as fallback glyph
@@ -191,6 +291,31 @@ impl LocalMindApp {
         let chats = db.as_ref().and_then(|database| database.chats().ok()).unwrap_or_default();
         let catalog = load_catalog(&app_root().join("catalog").join("models.json"))
             .unwrap_or_default();
+
+        // The card sprites are embedded in the executable so the redesigned
+        // catalogue works in packaged builds without a separate assets folder.
+        let model_cards_light = [
+            Self::load_model_ui_texture(&cc.egui_ctx, "card-chatgpt-light", include_bytes!("../../uploads/Новая папка (3)/card_chatgpt.png"), false),
+            Self::load_model_ui_texture(&cc.egui_ctx, "card-deepseek-light", include_bytes!("../../uploads/Новая папка (3)/card_deepseek.png"), false),
+            Self::load_model_ui_texture(&cc.egui_ctx, "card-gemma-light", include_bytes!("../../uploads/Новая папка (3)/card_gemma.png"), false),
+            Self::load_model_ui_texture(&cc.egui_ctx, "card-llama-light", include_bytes!("../../uploads/Новая папка (3)/card_llama.png"), false),
+            Self::load_model_ui_texture(&cc.egui_ctx, "card-qwen-light", include_bytes!("../../uploads/Новая папка (3)/card_qwen.png"), false),
+        ];
+        let model_cards_dark = [
+            Self::load_model_ui_texture(&cc.egui_ctx, "card-chatgpt-dark", include_bytes!("../../uploads/Новая папка (3)/card_chatgpt.png"), true),
+            Self::load_model_ui_texture(&cc.egui_ctx, "card-deepseek-dark", include_bytes!("../../uploads/Новая папка (3)/card_deepseek.png"), true),
+            Self::load_model_ui_texture(&cc.egui_ctx, "card-gemma-dark", include_bytes!("../../uploads/Новая папка (3)/card_gemma.png"), true),
+            Self::load_model_ui_texture(&cc.egui_ctx, "card-llama-dark", include_bytes!("../../uploads/Новая папка (3)/card_llama.png"), true),
+            Self::load_model_ui_texture(&cc.egui_ctx, "card-qwen-dark", include_bytes!("../../uploads/Новая папка (3)/card_qwen.png"), true),
+        ];
+        let model_logos = [
+            Self::load_model_ui_texture(&cc.egui_ctx, "logo-chatgpt", include_bytes!("../../uploads/Новая папка (3)/logo_chatgpt.png"), false),
+            Self::load_model_ui_texture(&cc.egui_ctx, "logo-deepseek", include_bytes!("../../uploads/Новая папка (3)/logo_deepseek.png"), false),
+            Self::load_model_ui_texture(&cc.egui_ctx, "logo-gemma", include_bytes!("../../uploads/Новая папка (3)/logo_gemma.png"), false),
+            Self::load_model_ui_texture(&cc.egui_ctx, "logo-llama", include_bytes!("../../uploads/Новая папка (3)/logo_llama.png"), false),
+            Self::load_model_ui_texture(&cc.egui_ctx, "logo-qwen", include_bytes!("../../uploads/Новая папка (3)/logo_qwen.png"), false),
+        ];
+
         let model_dir = data.join("models");
         let _ = std::fs::create_dir_all(&model_dir);
         let attachment_dir = data.join("attachments");
@@ -223,6 +348,10 @@ impl LocalMindApp {
             selected: None,
             messages: Vec::new(),
             catalog,
+            selected_model_brand: None,
+            model_cards_light,
+            model_cards_dark,
+            model_logos,
             input: String::new(),
             new_title: settings.language.text("new_chat").to_owned(),
             show_new: false,
@@ -698,7 +827,7 @@ impl eframe::App for LocalMindApp {
         egui::CentralPanel::default().show(ctx, |ui| match self.page {
             Page::Chats => self.chat_page(ui),
             Page::Tester => self.tester_page(ui),
-            Page::Catalog => self.catalog_page(ui),
+            Page::Catalog => self.catalog_page(ui, ctx),
             Page::Settings => self.settings_page(ui, ctx),
         });
 
@@ -905,12 +1034,58 @@ impl LocalMindApp {
         }
     }
 
-    fn catalog_page(&mut self, ui: &mut egui::Ui) {
-        ui.heading(self.tr("nav_catalog"));
-        ui.label(self.tr("catalog_description"));
-        ui.separator();
+    fn catalog_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if let Some(brand) = self.selected_model_brand {
+                    self.model_brand_page(ui, brand);
+                    return;
+                }
 
-        for family in self.catalog.clone() {
+                let panel_fill = if self.dark {
+                    egui::Color32::from_rgb(29, 34, 48)
+                } else {
+                    egui::Color32::from_rgb(246, 248, 255)
+                };
+                let panel_stroke = if self.dark {
+                    egui::Color32::from_rgb(63, 72, 94)
+                } else {
+                    egui::Color32::from_rgb(211, 220, 240)
+                };
+
+                egui::Frame::group(ui.style())
+                    .fill(panel_fill)
+                    .stroke(egui::Stroke::new(1.0, panel_stroke))
+                    .show(ui, |ui| {
+                        ui.heading(if self.language == Language::Russian {
+                            "То, чем пользуемся мы:"
+                        } else {
+                            "Model families"
+                        });
+                        ui.label(if self.language == Language::Russian {
+                            "Выберите карточку, чтобы посмотреть доступные версии для скачивания."
+                        } else {
+                            "Choose a card to view the available versions for download."
+                        });
+                        ui.add_space(10.0);
+                        self.render_model_brand_cards(ui, ctx);
+                    });
+
+                ui.add_space(12.0);
+                ui.heading(if self.language == Language::Russian {
+                    "Остальные модели"
+                } else {
+                    "Other models"
+                });
+                ui.label(self.tr("catalog_description"));
+                ui.separator();
+
+                // These six model families are now shown in the illustrated
+                // selector above. Everything else stays in the original list.
+                for family in self.catalog.clone().into_iter()
+                    .filter(|family| !Self::is_featured_model_family(&family.id))
+                {
             let description = if self.language == Language::Russian {
                 family.description.clone()
             } else {
@@ -1007,6 +1182,232 @@ impl LocalMindApp {
             );
         }
 
+                self.render_download_summary(ui);
+            });
+    }
+
+    fn is_featured_model_family(family_id: &str) -> bool {
+        ModelBrand::ALL.iter().any(|brand| brand.family_ids().contains(&family_id))
+    }
+
+    fn render_model_brand_cards(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let available_width = ui.available_width().max(520.0);
+        let gap = 10.0;
+        let card_width = ((available_width - gap * 4.0) / 5.0).min(190.0).max(100.0);
+        let card_height = card_width * (500.0 / 304.0);
+        let total_width = card_width * 5.0 + gap * 4.0;
+        let left_offset = ((available_width - total_width) * 0.5).max(0.0);
+
+        let (row_rect, _) = ui.allocate_exact_size(
+            egui::vec2(available_width, card_height + 18.0),
+            egui::Sense::hover(),
+        );
+        let base_rects: Vec<egui::Rect> = (0..5)
+            .map(|index| {
+                let x = row_rect.min.x + left_offset + index as f32 * (card_width + gap);
+                egui::Rect::from_min_size(
+                    egui::pos2(x, row_rect.min.y + 8.0),
+                    egui::vec2(card_width, card_height),
+                )
+            })
+            .collect();
+
+        let pointer = ctx.input(|input| input.pointer.hover_pos());
+        let hovered_index = pointer.and_then(|position| {
+            base_rects.iter().position(|rect| rect.contains(position))
+        });
+
+        let painter = ui.painter_at(row_rect);
+        for (index, brand) in ModelBrand::ALL.iter().copied().enumerate() {
+            let card_id = ui.make_persistent_id(("model-brand-card", index));
+            let target_shift = match hovered_index {
+                Some(hovered) if index < hovered => -4.0,
+                Some(hovered) if index > hovered => 4.0,
+                _ => 0.0,
+            };
+            let horizontal_shift =
+                ctx.animate_value_with_time(card_id.with("shift"), target_shift, 0.18);
+            let lift = ctx.animate_value_with_time(
+                card_id.with("lift"),
+                if hovered_index == Some(index) { 6.0 } else { 0.0 },
+                0.18,
+            );
+            let rect = base_rects[index].translate(egui::vec2(horizontal_shift, -lift));
+
+            let textures = if self.dark {
+                &self.model_cards_dark
+            } else {
+                &self.model_cards_light
+            };
+            if let Some(texture) = textures[index].as_ref() {
+                painter.image(
+                    texture.id(),
+                    rect,
+                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                    egui::Color32::WHITE,
+                );
+            }
+
+            let response = ui.interact(rect, card_id, egui::Sense::click());
+            if response.clicked() {
+                self.selected_model_brand = Some(brand);
+            }
+        }
+
+        ui.add_space(6.0);
+    }
+
+    fn model_brand_page(&mut self, ui: &mut egui::Ui, brand: ModelBrand) {
+        if ui.button(if self.language == Language::Russian {
+            "←  Назад"
+        } else {
+            "←  Back"
+        }).clicked() {
+            self.selected_model_brand = None;
+            return;
+        }
+
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if let Some(logo) = self.model_logos[brand.index()].as_ref() {
+                ui.image((logo.id(), egui::vec2(68.0, 68.0)));
+            }
+            ui.vertical(|ui| {
+                ui.heading(brand.title());
+                ui.label(if self.language == Language::Russian {
+                    "Доступные версии для локального скачивания"
+                } else {
+                    "Available versions for local download"
+                });
+            });
+        });
+        ui.separator();
+
+        let families: Vec<ModelFamily> = self.catalog.iter()
+            .filter(|family| brand.family_ids().contains(&family.id.as_str()))
+            .cloned()
+            .collect();
+
+        if families.is_empty() {
+            ui.group(|ui| {
+                ui.strong(if self.language == Language::Russian {
+                    "Пока нет доступных версий для скачивания"
+                } else {
+                    "No downloadable versions are available yet"
+                });
+                ui.label(if self.language == Language::Russian {
+                    "В текущем каталоге LocalMind для этой категории пока нет локальных моделей."
+                } else {
+                    "The current LocalMind catalogue does not contain local models in this category yet."
+                });
+            });
+        } else {
+            for family in families {
+                ui.add_space(6.0);
+                ui.heading(&family.family);
+                ui.label(if self.language == Language::Russian {
+                    &family.description
+                } else {
+                    &family.description_en
+                });
+                for model in family.variants {
+                    self.render_featured_model_variant(ui, model);
+                }
+            }
+        }
+
+        self.render_download_summary(ui);
+    }
+
+    fn render_featured_model_variant(&mut self, ui: &mut egui::Ui, model: ModelVariant) {
+        let path = self.model_dir.join(&model.filename);
+        let installed = crate::models::is_model_file_ready(&path);
+        let can_download = self.download_rx.is_none();
+        let notes = if self.language == Language::Russian {
+            model.notes.clone()
+        } else {
+            model.notes_en.clone()
+        };
+
+        ui.group(|ui| {
+            ui.strong(&model.display_name);
+            ui.label(format!(
+                "{} • {:.2} GB • {} ≥ {:.0} GB • {} {:.1} GB",
+                model.quantization,
+                model.size_gb,
+                self.tr("ram_min"),
+                model.min_ram_gb,
+                self.tr("vram_guide"),
+                model.min_vram_gb
+            ));
+            ui.label(format!("{}: {}", self.tr("license"), model.license));
+            ui.label(notes);
+            ui.small(self.tr("sha_verified"));
+
+            if installed {
+                ui.colored_label(egui::Color32::LIGHT_GREEN, self.tr("installed"));
+                if ui.button(self.tr("delete_model")).clicked() {
+                    if let Err(error) = std::fs::remove_file(&path) {
+                        self.notice = format!("{}: {error}", self.tr("download_error"));
+                    }
+                    if let Some(projector) = &model.mmproj {
+                        let _ = std::fs::remove_file(self.model_dir.join(&projector.filename));
+                    }
+                }
+            } else if ui.add_enabled(
+                can_download,
+                egui::Button::new(self.tr("download")),
+            ).clicked() {
+                let (tx, rx) = mpsc::channel();
+                download_model(model.clone(), self.model_dir.clone(), tx);
+                self.download_rx = Some(rx);
+                self.download_status = DownloadStatus::Preparing;
+                self.download_done = 0;
+                self.download_total = None;
+            }
+
+            if let Some(projector) = &model.mmproj {
+                let projector_path = self.model_dir.join(&projector.filename);
+                if projector_path.is_file() {
+                    ui.colored_label(egui::Color32::LIGHT_GREEN, if self.language == Language::Russian {
+                        "Модуль Vision установлен"
+                    } else {
+                        "Image support installed"
+                    });
+                } else if installed && ui.add_enabled(
+                    can_download,
+                    egui::Button::new(format!(
+                        "{} ({:.2} GB)",
+                        if self.language == Language::Russian {
+                            "Скачать поддержку изображений"
+                        } else {
+                            "Download image support"
+                        },
+                        projector.size_gb
+                    )),
+                ).clicked() {
+                    let mut component = model.clone();
+                    component.filename = projector.filename.clone();
+                    component.url = projector.url.clone();
+                    component.sha256 = projector.sha256.clone();
+                    component.size_gb = projector.size_gb;
+                    let (tx, rx) = mpsc::channel();
+                    download_model(component, self.model_dir.clone(), tx);
+                    self.download_rx = Some(rx);
+                    self.download_status = DownloadStatus::Preparing;
+                    self.download_done = 0;
+                    self.download_total = None;
+                }
+            }
+
+            ui.hyperlink_to(
+                self.tr("source"),
+                model.official_repository.clone(),
+            );
+        });
+    }
+
+    fn render_download_summary(&self, ui: &mut egui::Ui) {
         ui.separator();
         ui.label(self.download_status_text());
         if let Some(total) = self.download_total {
