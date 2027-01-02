@@ -978,6 +978,13 @@ impl LocalMindApp {
                 let _ = std::fs::remove_file(item.metadata.path);
             }
 
+            if self.image_studio.is_generating {
+                ui.small(if self.language == Language::Russian {
+                    "Image Studio сейчас использует видеокарту. Отправка запроса в чат станет доступна после завершения генерации."
+                } else {
+                    "Image Studio is using the GPU. Chat requests will be available when image generation finishes."
+                });
+            }
             ui.horizontal(|ui| {
                 let input_hint = self.tr("input_hint");
                 ui.add_sized(
@@ -985,7 +992,7 @@ impl LocalMindApp {
                     egui::TextEdit::multiline(&mut self.input).hint_text(input_hint),
                 );
                 if ui.add_enabled(
-                    self.pending_reply.is_none(),
+                    self.pending_reply.is_none() && !self.image_studio.is_generating,
                     egui::Button::new(self.tr("send")),
                 ).clicked() {
                     self.send();
