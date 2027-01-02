@@ -20,7 +20,6 @@ const MODEL_SHA256: &str = "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6
 const MODEL_APPROX_BYTES: u64 = 6_940_000_000;
 const PROGRESS_INTERVAL_BYTES: u64 = 8 * 1024 * 1024;
 
-#[derive(Debug)]
 #[derive(Clone, Debug)]
 pub enum ImageDownloadStatus {
     Idle,
@@ -623,7 +622,7 @@ fn download_sdxl(
     loop {
         if cancel.load(Ordering::SeqCst) {
             drop(file);
-            let _ = fs::remove_file(&partial);
+            // Keep the partial file so a later download can resume from this byte offset.
             return Ok(None);
         }
         let read = response.read(&mut buffer)?;
@@ -639,7 +638,7 @@ fn download_sdxl(
     file.sync_all()?;
     drop(file);
     if cancel.load(Ordering::SeqCst) {
-        let _ = fs::remove_file(&partial);
+        // Keep the partial file so a later download can resume from this byte offset.
         return Ok(None);
     }
     let _ = tx.send(ImageDownloadEvent::Progress(done, total));
